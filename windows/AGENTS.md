@@ -16,7 +16,8 @@ Launcher.cs、NativeBridge.cs、PlayerCorners.cs 与 WindowsUpdater.cs 均按职
 - `Launcher.cs` 托盘入口。安装 WindowsFormsSynchronizationContext 与全局异常捕获（UI 线程、应用域、未观察任务）并写入日志，定时巡检网易云进程，按需以本机调试端口重开客户端，经 NativeBridge.cs 接入页面。集成 WindowsUpdater（每次网易云启动与后台每 6 小时自动检测、托盘检查与开关、空闲自动升级与 `--apply-portable` 应用入口）。冷启动时缩短重开等待。管理登录自启、重连与日志。
 - `PlayerDiscovery.cs` 从 Launcher.cs 拆分。经 IP Helper API 校验 127.0.0.1 监听端口归属，经 WinVerifyTrust 验证官方网易云签名并安全读取进程路径、启动时间、退出状态与主窗句柄。
 - `NativeBridge.cs` 进程内 CDP 会话与会话调度器（CdpPageSession / NativeWorker）。只连接 127.0.0.1 上的 orpheus 页面，不走系统代理。桥接 hlUpdateRequest 与 window.__hlUpdate 版本状态，监听 hlModuleFailed 与 Inspector.targetCrashed，并记录网易云异常退出码。读取 windows/page-bundle.js 并填入字体列表。
-- `LoopbackFontServer.cs` 从 NativeBridge.cs 拆分。每次会话新建回环 HTTP 字体与四角色彩服务，限制单次请求超时，按 %LOCALAPPDATA%\MeloLyrics-Windows\fonts、windows\fonts、用户字体目录、系统字体目录顺序查找字体。
+- `LoopbackFontServer.cs` 从 NativeBridge.cs 拆分。每次会话新建回环 HTTP 字体与四角色彩服务，限制单次请求超时，按 %LOCALAPPDATA%\MeloLyrics-Windows\fonts、windows\fonts、用户字体目录、系统字体目录顺序查找字体。MissingOpenFonts 按同一顺序判断：拉丁字族缺 SF Pro 与 Inter、中文字族缺苹方与思源黑体时，列出要下载的开源字体。
+- `FontDownloader.cs` Launcher 启动时在后台调用一次。经 GitHubReleaseTransport 只走 HTTPS 下载缺少的字体到 windows\fonts。地址固定到上游提交：Inter 取自 google/fonts，思源黑体取自 adobe-fonts/source-han-sans，与 1.1.2 随包字体逐字节相同。长度与 SHA-256 不符即丢弃，失败在下次启动重试。新字体在下次接入网易云时生效。
 - `ReleaseTransport.cs` Windows 自动更新的传输与解析层。强制 HTTPS（启用 TLS 1.2+）、拒绝 HTTP 降级重定向与 64 MB 以上超限响应，校验 GitHub Releases 标签、资产名、SHA256SUMS.txt 与 API digest。
 - `WindowsUpdater.cs` Windows 自动更新调度与暂存层。区分安装版（Setup.exe /verify 校验与 /upgrade 静默升级）、便携版（Portable.zip 校验与 --apply-portable 替换并保留自备字体）与开发目录（禁用）。每次网易云启动自动检测一次，后台每 6 小时定时检测（失败 30 分钟重试），网易云空闲时自动升级并重启监听；支持托盘与播放页手动检查及注册表开关。
 - `PlayerCorners.cs` 用事件钩子维护主窗口的连续曲率圆角与四个抗锯齿角帽。强制经 UI 线程同步上下文更新角帽颜色并捕获全部回调异常，拖动期间隐藏角帽，最小化与过渡态不改窗口区域。
@@ -25,10 +26,10 @@ Launcher.cs、NativeBridge.cs、PlayerCorners.cs 与 WindowsUpdater.cs 均按职
 - `Setup.cs` 当前用户的离线安装程序。/verify 把同一份载荷解到新的隔离目录检查；/upgrade 静默升级并保留原开机自启设置与用户自备字体。
 - `Uninstall.cs` 图形卸载程序，只删除本构建拥有的文件、更新暂存目录与自动更新设置，支持 /S 静默卸载。
 - `ShortcutIntegration.cs` 登录自启、开始菜单入口与旧快捷方式的备份和还原。
-- `build.ps1` 用 Node 生成页面脚本，用系统 .NET Framework 编译 MeloLyrics.exe、Setup.exe 与 Uninstall.exe。传入 -FontsDir 时把目录中的 .ttf 打进 fonts.zip，同目录的 OFL-*.txt 放进安装包。发布包只放可再分发的字体。
+- `build.ps1` 用 Node 生成页面脚本，用系统 .NET Framework 编译 MeloLyrics.exe、Setup.exe 与 Uninstall.exe。发布包不带字体，由 FontDownloader 按需下载，两个下载文件名计入卸载清单。传入 -FontsDir 时仍可把目录中的 .ttf 打进 fonts.zip。
 - `app.manifest` 声明 PerMonitorV2 DPI 感知与 Windows 10/11 兼容性。
 - `MeloLyrics.ico` 程序与托盘图标。
-- `README-Windows.md` 随 Windows 包分发的说明：免安装与安装、卸载、日志、字体查找顺序、构建与许可。
-- `THIRD-PARTY-NOTICES.txt` 程序的 GPL 声明，随包 Inter 与思源黑体的 OFL 1.1 声明，以及用户自备字体的说明。发布包不含专有字体。
+- `README-Windows.md` 随 Windows 包分发的说明：免安装与安装、卸载、日志、字体查找顺序与按需下载、构建与许可。
+- `THIRD-PARTY-NOTICES.txt` 程序的 GPL 声明，按需下载的 Inter 与思源黑体的来源与 OFL 1.1 声明，以及用户自备字体的说明。发布包不含字体文件。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

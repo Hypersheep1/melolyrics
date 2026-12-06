@@ -121,6 +121,7 @@ $launchSources = @(
     (Join-Path $PSScriptRoot 'PlayerDiscovery.cs'),
     (Join-Path $PSScriptRoot 'NativeBridge.cs'),
     (Join-Path $PSScriptRoot 'LoopbackFontServer.cs'),
+    (Join-Path $PSScriptRoot 'FontDownloader.cs'),
     (Join-Path $PSScriptRoot 'ReleaseTransport.cs'),
     (Join-Path $PSScriptRoot 'WindowsUpdater.cs'),
     (Join-Path $PSScriptRoot 'ShortcutIntegration.cs'),
@@ -137,7 +138,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Launcher compile failed.' }
 $uninstall = Join-Path $payload 'Uninstall.exe'
 $owned = @(Get-ChildItem -LiteralPath $payload -Recurse -File -Force | ForEach-Object {
     $_.FullName.Substring($payload.Length + 1).Replace('\','/')
-}) + @('Uninstall.exe', '.portable', '.portable-initialized', 'MeloLyrics.log', 'MeloLyrics.prev.log') + $fontNames
+}) + @('Uninstall.exe', '.portable', '.portable-initialized', 'MeloLyrics.log', 'MeloLyrics.prev.log',
+    'windows/fonts/Inter-Variable.ttf', 'windows/fonts/SourceHanSansCN-VF.ttf') + $fontNames
 $owned = @($owned | Select-Object -Unique)
 $ownedSource = Join-Path $destination 'OwnedFiles.cs'
 Set-Content -LiteralPath $ownedSource -Encoding utf8 -Value ('static class OwnedFiles { internal static readonly string[] Names = {' + (($owned | ForEach-Object { '"' + $_ + '"' }) -join ',') + '}; }')

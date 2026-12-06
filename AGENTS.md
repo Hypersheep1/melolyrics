@@ -26,12 +26,12 @@ build.zsh - 需要 Node.js 22+：执行语法和单元检查，生成 Resources/
 Install.command - 解压后双击部署。用户放行一次后，脚本解除应用与卸载命令的下载隔离。复用 single-dock 选取唯一的官方网易云目录，再退出重开。不需要 Node.js，不联网。发布包内文件名只用 ASCII，部分解压工具会把中文文件名解成乱码。
 Uninstall.command - 双击清理用户部署，保留原有网易云 Dock 位置。旧版下载的 Node 运行时一并删除。运行 single-dock 前解除应用的下载隔离。仓库源码中没有应用时，与 Install.command 一样经 build.zsh 构建。
 LICENSE - GNU GPL 第 3 版全文。README 指定 GPL-3.0-only，发布包附带同一份原文。
-README.md - 精简的双平台说明：功能、下载表、macOS 安装与放行、手动安装、升级、卸载、部署会改动的内容，Windows 安装、SmartScreen、托盘菜单、字体、升级与卸载，网络与隐私、已知问题、反馈、源码构建与使用须知。「部署会改动的内容」是 SECURITY.md 引用的安全边界，删改须同步。两平台截图引用 docs/ 下的文件，演示视频用 GitHub 附件地址单独占一行，GitHub 渲染为播放器。下载文件名写有版本号，发布新版时与 Info.plist 和 windows/build.ps1 同步。
+README.md - 精简的双平台说明（Windows 字体缺失时按需下载，网络与隐私一节列出下载来源）：功能、下载表、macOS 安装与放行、手动安装、升级、卸载、部署会改动的内容，Windows 安装、SmartScreen、托盘菜单、字体、升级与卸载，网络与隐私、已知问题、反馈、源码构建与使用须知。「部署会改动的内容」是 SECURITY.md 引用的安全边界，删改须同步。两平台截图引用 docs/ 下的文件，演示视频用 GitHub 附件地址单独占一行，GitHub 渲染为播放器。下载文件名写有版本号，发布新版时与 Info.plist 和 windows/build.ps1 同步。
 .gitignore - 排除构建产物、解压后的应用与 Finder 目录元数据。
 CONTRIBUTING.md - 贡献指南。开发环境、项目约定、测试命令与 PR 要求。改动测试入口或约定时同步此文件。
 CODE_OF_CONDUCT.md - 行为准则，改编自 Contributor Covenant 2.1。举报走 GitHub「Report content」，不公开维护者邮箱。
 SECURITY.md - 安全策略。只修复最新版本。漏洞经 GitHub 私密漏洞报告提交。列出调试端口、自动更新与安装脚本三条安全边界。
 .github/ISSUE_TEMPLATE/ - 问题反馈与功能建议表单，关闭空白 Issue。问题反馈字段与 README「反馈问题」一节同步。
 .github/pull_request_template.md - PR 描述模板。检查项与 CONTRIBUTING.md 同步。
-.github/workflows/ci.yml - 推送 main、PR 与手动触发时运行。macOS 机器执行 build.zsh 并跑全部浏览器夹具，失败的夹具重跑一次。Windows 机器执行 build.ps1，不带字体。两端安装包附在运行产物中。只读仓库，不发布。
+.github/workflows/ci.yml - 推送 main、PR 与手动触发时运行。macOS 机器执行 build.zsh 并跑全部浏览器夹具，失败的夹具重跑一次。Windows 机器执行 build.ps1。两端安装包附在运行产物中。只读仓库，不发布。
 </config>

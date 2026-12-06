@@ -53,7 +53,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      # 不传 -FontsDir，产物不含开源字体，其余与发布包一致。
       - name: 构建 Windows 安装版与免安装版
         shell: pwsh
         run: ./windows/build.ps1 -Destination "$env:RUNNER_TEMP/melolyrics-windows"

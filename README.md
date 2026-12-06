@@ -9,7 +9,7 @@ https://github.com/user-attachments/assets/9e700af2-9f75-4313-8231-b04e62ad51b6
 - **逐词歌词。** 随演唱逐字点亮，慢唱时字词依次抬起并发光，换行时整行上移回弹。
 - **专辑色背景。** 背景从封面取色并持续流动，有节拍数据时随鼓点轻轻起伏。
 - **播放控件。** 进度条连续前进，点击歌词即可定位。右下角在歌词、播放队列和居中封面之间切换，纯音乐和暂无歌词的歌曲直接居中封面。网易云的原版按钮全部隐藏。
-- **统一字体。** macOS 使用苹方与 SF Pro。Windows 默认使用开源的 Inter 与思源黑体，本机装有 SF Pro 和苹方时优先使用。
+- **统一字体。** macOS 使用苹方与 SF Pro。Windows 本机装有 SF Pro 和苹方时优先使用，否则使用开源的 Inter 与思源黑体，本机没有时自动下载。
 - **自动更新。** 每 6 小时检查一次新版（Windows 每次打开网易云时也检查），退出网易云时再替换。
 
 | macOS | Windows |
@@ -73,7 +73,7 @@ https://github.com/user-attachments/assets/9e700af2-9f75-4313-8231-b04e62ad51b6
 
 **托盘菜单。** 右键托盘图标，可以重开网易云以接入、设置开机自启、检查更新、查看日志或退出。退出后恢复原版播放页。
 
-**字体。** 把 `SF-Pro.ttf` 与 `PingFangSC-Regular.ttf`、`PingFangSC-Medium.ttf`、`PingFangSC-Bold.ttf` 放进 `%LOCALAPPDATA%\MeloLyrics-Windows\fonts\` 或系统字体目录，就会优先使用它们，完全退出网易云再打开后生效。
+**字体。** 把 `SF-Pro.ttf` 与 `PingFangSC-Regular.ttf`、`PingFangSC-Medium.ttf`、`PingFangSC-Bold.ttf` 放进 `%LOCALAPPDATA%\MeloLyrics-Windows\fonts\` 或系统字体目录，就会优先使用它们，完全退出网易云再打开后生效。没有这些字体时，首次启动会下载 Inter 与思源黑体（约 18 MB），下次打开网易云生效。
 
 **升级与卸载。** 1.1.2 起自动更新，新版校验通过后在退出网易云时静默安装，可在托盘菜单取消「自动检查并安装更新」。1.1.1 请手动下载新版覆盖安装。卸载用程序目录里的 `Uninstall.exe`，或在「设置」›「应用」中卸载。
 
@@ -81,7 +81,7 @@ https://github.com/user-attachments/assets/9e700af2-9f75-4313-8231-b04e62ad51b6
 
 MeloLyrics 在运行中的网易云窗口里加载播放页，不修改网易云的安装文件。它为网易云分配一个只监听 `127.0.0.1` 的调试端口，能访问这个端口的本机程序可以在网易云页面中执行脚本。
 
-播放页只向 `music.163.com` 请求逐词歌词和节拍数据，不携带登录 Cookie。两个平台每 6 小时向 GitHub 查询一次新版，Windows 每次打开网易云时也查询一次。MeloLyrics 不收集任何使用数据。
+播放页只向 `music.163.com` 请求逐词歌词和节拍数据，不携带登录 Cookie。两个平台每 6 小时向 GitHub 查询一次新版，Windows 每次打开网易云时也查询一次。Windows 本机缺少字体时，从 `raw.githubusercontent.com` 下载一次 Inter 与思源黑体。MeloLyrics 不收集任何使用数据。
 
 ## 已知问题
 

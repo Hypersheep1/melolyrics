@@ -8,13 +8,14 @@ MeloLyrics Windows — Third-Party Licenses & Font Notices
    MeloLyrics Windows runs natively on the Windows .NET Framework with zero
    bundled Node.js runtime and zero proprietary fonts.
 
-2. Bundled Open-Source Default Fonts (SIL Open Font License 1.1)
-   Windows does not ship Inter or Source Han Sans by default, so MeloLyrics
-   bundles these two open-source variable TrueType fonts as built-in defaults
-   (used automatically whenever Apple fonts are not installed on the system):
+2. Open-Source Default Fonts (SIL Open Font License 1.1)
+   When neither Apple fonts nor these fonts are installed, MeloLyrics downloads
+   them once from their official repositories into windows\fonts and verifies
+   each file against a fixed SHA-256 before use:
 
    - Inter (Inter-Variable.ttf)
      Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
+     Downloaded from https://github.com/google/fonts (ofl/inter).
      Licensed under the SIL Open Font License, Version 1.1 (OFL-1.1).
 
    - Source Han Sans SC / 思源黑体 (SourceHanSansCN-VF.ttf)
