@@ -24,9 +24,9 @@ https://github.com/user-attachments/assets/9e700af2-9f75-4313-8231-b04e62ad51b6
 
 | 平台 | 文件 |
 |---|---|
-| macOS 14+（Apple Silicon / Intel） | `MeloLyrics-1.1.2-macOS-universal.zip` |
-| Windows 10 / 11 x64 安装版 | `MeloLyrics-1.1.2-x64-Setup.exe` |
-| Windows 10 / 11 x64 免安装版 | `MeloLyrics-1.1.2-x64-Portable.zip` |
+| macOS 14+（Apple Silicon / Intel） | `MeloLyrics-1.1.3-macOS-universal.zip` |
+| Windows 10 / 11 x64 安装版 | `MeloLyrics-1.1.3-x64-Setup.exe` |
+| Windows 10 / 11 x64 免安装版 | `MeloLyrics-1.1.3-x64-Portable.zip` |
 
 校验值见同名 `.sha256`（macOS）和 `SHA256SUMS.txt`（Windows）。
 
