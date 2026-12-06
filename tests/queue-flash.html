@@ -33,7 +33,8 @@ const page=query('main');
 const paint=()=>new Promise(requestAnimationFrame);
 const check=(ok,message)=>{if(!ok) throw Error(message);};
 const cases={};
-let opens=0,closes=0,delay=220,variant='normal',wrapper,panel;
+// 内容在外壳挂载 600 毫秒后到达。帧率低的机器上也能采到多帧空壳。
+let opens=0,closes=0,delay=600,variant='normal',wrapper,panel;
 function sheet(label) {
   const shell=document.createElement('div');
   shell.className='SideSheetWrapper_fixture';
@@ -149,7 +150,7 @@ try {
     '慢挂载关闭后最终状态错误或重发原生动作');
 
   const select=query('.hl-layout-select');
-  delay=220;
+  delay=600;
   queue.click();
   check(await until(()=>wrapper?.isConnected),'原版往返未出现原生空壳');
   select.value='original';select.onchange();
