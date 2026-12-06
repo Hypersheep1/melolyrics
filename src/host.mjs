@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 网易云音乐的页面结构、React 节点和播放状态接口。
- * [OUTPUT]: createHostAdapter 提供页面定位、状态读取、播放与播放页更新操作名、YRC 时间表解析。
+ * [OUTPUT]: createHostAdapter 提供页面定位、状态读取、播放与播放页更新操作名、YRC 时间表解析与署名行标签白名单。
  * [POS]: 注入入口将同一份适配表传给播放控件、歌词和背景。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -49,5 +49,7 @@ export function createHostAdapter() {
     volume:'playing/setVolume', mute:'playing/switchMute', mode:'playing/switchPlayingMode', translate:'setting/changeLyricMode',
     updateVinylPage:'page:vinylPage/onUpdate',
     resizeDelay:110,
+    // 署名行的标签白名单。歌词舞台据此略去首尾署名，播放控件据此识别只有署名的歌词。
+    creditLabel:/^\s*(?:作[词詞曲]|[词詞]曲|[编編][曲词詞]|制作人?|制作团队|制作统筹|混音(?:工程师)?|母带(?:工程师)?|录音(?:工程师)?|监制|出品人|演唱|人声|vocal(?:s)?|lyrics(?:\s+by)?|written\s+by|compos(?:er|ed\s+by)|produc(?:er|ed\s+by)|arrang(?:er|ed\s+by)|mixed\s+by|mastered\s+by)\s*[:：]/i,
   };
 }

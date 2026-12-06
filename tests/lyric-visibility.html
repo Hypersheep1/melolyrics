@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   [INPUT]: 正式歌词、逐词绘制与播放页样式。合成暂停采样和视图切换。
-  [OUTPUT]: 计数实际逐词绘制，核对淡出、隐藏、切回首帧和共享时钟。原生歌词被「求翻译」提示容器包住时，提示与原生歌词均不可见。非当前行的原句与译文模糊半径一致。
+  [OUTPUT]: 计数实际逐词绘制，核对淡出、隐藏、切回首帧和共享时钟。原生歌词被「求翻译」提示容器包住时，提示与原生歌词均不可见。非当前行的原句与译文模糊半径一致。播放页收起期间窗口隐藏后，帧循环仍恢复并更新舞台。
             没有定制舞台时，暂无歌词、纯音乐与不能滚动的歌词使用舞台字体与字号，网易云的歌词工具条、提示与求歌词键不显示。
   [POS]: 两个独立 iframe 分别初始显示歌词和队列。由矩阵设置动效偏好。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -117,6 +117,22 @@ async function verify(initialView) {
     await paint();
     await paint();
     check('L38 隐藏播放 '+initialView,draws>runningStart && clock().playing,{draws:draws-runningStart,clock:clock()});
+    if(initialView==='lyrics') {
+      // 收起播放页去选歌时帧循环每半秒探测一次。探测恰逢窗口隐藏（全屏切换、切换桌面）也要继续探测，展开后舞台跟上新歌。
+      page.dataset.hlView='lyrics';
+      const layout=doc.querySelector('[data-hl-layout]');
+      layout.style.width='0px';
+      await new Promise(resolve=>setTimeout(resolve,150));
+      let hidden=true;
+      Object.defineProperty(doc,'hidden',{configurable:true,get:()=>hidden});
+      await new Promise(resolve=>setTimeout(resolve,700));
+      hidden=false;
+      layout.style.width='';
+      doc.querySelector('ul.lyric p').textContent='下一首';
+      let staged;
+      try {await until(()=>doc.querySelector('.hl-line p')?.textContent==='下一首');staged=true;} catch {staged=false;}
+      check('L42 隐藏期间探测后恢复',staged,doc.querySelector('.hl-line p')?.textContent);
+    }
   } finally {
     frame.remove();
   }

@@ -44,6 +44,8 @@ python3 tests/watch-session.test.py <临时目录> --updates
 python3 tests/watch-health.test.py <临时目录>
 ```
 
+推送 main 或开 PR 时，GitHub Actions 在 macOS 上运行完整构建与全部浏览器夹具，在 Windows 上构建安装版与免安装版。两端安装包可在该次运行的 Artifacts 中下载试用，Windows 产物不含开源字体。
+
 改动页面代码或样式时，运行相关的浏览器夹具。`--compat 116` 按 Chromium 116 过滤 CSS。部分计时相关的夹具在机器负载高时会偶发失败，请单独重跑确认。用例说明见 [tests/AGENTS.md](./tests/AGENTS.md)。
 
 ## 提交 PR

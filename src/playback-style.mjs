@@ -1,12 +1,12 @@
 /**
- * [INPUT]: 发布包中由 attach-player 在页面源码里填入 render-symbols 生成的本机图标数据 URL。测试直接传入。
+ * [INPUT]: 发布包中由 attach-player 在页面源码里填入 render-symbols 生成的本机图标与窗口按钮数据 URL。测试直接传入。
  * [OUTPUT]: 导出 playbackStyle，生成播放页样式，覆盖原生进度条的绘制层。只定位包含队列内容的侧栏。队列规则只认 body[data-hl-queue-frame]，不依赖网易云延迟添加的 vinyl-mode。已标记的队列空壳整体隐藏，宿主背景模糊和阴影不露出。保留原生队列锚点的几何并移出定制布局的焦点顺序。缺少图集时保留原生图标，自定义键显示文字或符号。
- * [POS]: playback.mjs 写入视图状态。顶部标签、翻译键与视图键共用玻璃样式。歌词与队列共用一个滑动选中圆。纵向窗口为封面、标签和底部控件分别留出空间。顶部标签按 data-hl-near 显示。网易云的播放器模式键与 mini 键隐藏。
+ * [POS]: playback.mjs 写入视图状态。顶部标签、翻译键与视图键共用玻璃样式。歌词与队列共用一个滑动选中圆。纵向窗口为封面、标签和底部控件分别留出空间。顶部标签按 data-hl-near 显示。网易云的播放器模式键与 mini 键隐藏，macOS 全屏顶栏 .full-right 里的模式键同样隐藏。
  *        已挂载队列的外壳只在列表矩形内接收点击。左栏控件、标题栏和右下胶囊直接可用，点击列表外不关闭队列。
  *        Windows CEF 使用可解析的焦点、队列、位移、页脚角色与播放图标状态规则，保留 Windows 原生窗口按钮。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-export function playbackStyle({ miniIcon, transport, speakers, iconsCss, radiusCss }, windows = false) {
+export function playbackStyle({ miniIcon, transport, speakers, windowButtons, iconsCss, radiusCss }, windows = false) {
   // 队列规则只认 playback-queue.mjs 写入的 data-hl-queue-frame（定制布局已挂载且 pageState 为 opened）。
   // 网易云在播放页打开 1 秒后、指针离开顶栏 1 秒后才给 body 加 vinyl-mode，依赖它会让第一次队列露出原生白色侧栏。
   const queueScope = 'body[data-hl-queue-frame]';
@@ -16,6 +16,22 @@ export function playbackStyle({ miniIcon, transport, speakers, iconsCss, radiusC
   const queueSheet = queueScope + (windows ? ' [class*="SideSheetWrapper_"][data-hl-win-queue]' : ' [class*="SideSheetWrapper_"]:has(#page_pc_playlist)');
   const uiFont = windows ? 'var(--hl-ui-font, system-ui)' : 'system-ui';
   const slider='[class^="VinylPageContainer_"][data-hl-player] .slider-vinyl';
+  // render-symbols 用 AppKit 绘出本机系统的关闭、最小化、缩放键，前三格为聚焦态，后三格为失焦态。
+  // 有图集时三键直接贴系统位图，随系统版本一致。悬停符号仍由网易云的 SVG 绘制。图集缺失时退回手绘材质。
+  const windowStyle=windowButtons ? `
+    [class*="MacWindowControlContainer_"] .icon-container {border:0!important;box-shadow:none!important;
+      background:url("${windowButtons}") 0% 0 / 600% 100% no-repeat!important;}
+    [class*="MacWindowControlContainer_"].focused > .icon-container:nth-child(2) {background-position-x:20%!important;}
+    [class*="MacWindowControlContainer_"].focused > .icon-container:nth-child(3) {background-position-x:40%!important;}
+    [class*="MacWindowControlContainer_"]:not(.focused) > .icon-container:nth-child(1) {background-position-x:60%!important;}
+    [class*="MacWindowControlContainer_"]:not(.focused) > .icon-container:nth-child(2) {background-position-x:80%!important;}
+    [class*="MacWindowControlContainer_"]:not(.focused) > .icon-container:nth-child(3) {background-position-x:100%!important;}` : `
+    [class*="MacWindowControlContainer_"] .icon-container {
+      background-image:radial-gradient(circle at 50% 22%,rgba(255,255,255,.42),rgba(255,255,255,.08) 48%,transparent 70%);
+      box-shadow:inset 0 .5px .5px rgba(255,255,255,.55),inset 0 -1px 1.5px rgba(0,0,0,.1),0 .5px 1px rgba(0,0,0,.08);}
+    [class*="MacWindowControlContainer_"]:not(.focused) .icon-container {
+      background-color:rgba(128,128,136,.2)!important;border-color:rgba(0,0,0,.1)!important;
+      -webkit-backdrop-filter:blur(6px) saturate(1.4);backdrop-filter:blur(6px) saturate(1.4);}`;
   const miniStyle=miniIcon ? `
     [class^="MiniModeIconBar_"] [title="mini"] svg { visibility:hidden; }
     [class^="MiniModeIconBar_"] [title="mini"] {
@@ -211,8 +227,9 @@ export function playbackStyle({ miniIcon, transport, speakers, iconsCss, radiusC
     .hl-mode.hl-repeat::after {--hl-symbol:5;width:clamp(17px,2.8vh,24px);height:clamp(17px,2.8vh,24px);}
     .hl-mode.hl-repeat[data-single]::after {--hl-symbol:6;}
     /* 定制布局由「更多」菜单切换歌词布局，不用网易云的播放器模式键与 mini 键。两键连同分隔线一律隐藏，靠近与全屏都不显示。
-       只隐藏这三项，右上角的其他宿主控件保留。 */
+       只隐藏这三项，右上角的其他宿主控件保留。macOS 全屏时顶栏换成 .full-right，模式键随之移入。 */
     [class^="VinylPageContainer_"][data-hl-player] .page-header .right.draggable > :is([data-testid="tid_displaymode_entry_btn"],.vertical-line),
+    [class^="VinylPageContainer_"][data-hl-player] .page-header .full-right [data-testid="tid_displaymode_entry_btn"],
     [class^="VinylPageContainer_"][data-hl-player] .page-header .right.draggable [aria-label="mini"] {display:none!important;}
     [class^="VinylPageContainer_"][data-hl-player="portrait"] .vinyl-page-bar-wrapper>.middle {
       grid-template-columns:repeat(3,minmax(0,1fr));width:min(100%,42.5vh);height:25.2vh!important;align-items:center; }
@@ -269,15 +286,11 @@ export function playbackStyle({ miniIcon, transport, speakers, iconsCss, radiusC
     .hl-artwork { display:none; }
 
     /* ============ 窗口按钮 ============ */
-    /* 对齐 macOS 26 主窗：14 点按钮，间距 11 点，首键中心距窗角约 (27, 23.5)。 */
+    /* 位置对齐 macOS 主窗：14 点按钮，中心距 23 点，首键中心距窗角约 (27, 23.5)。 */
     [class*="MacWindowControlContainer_"] {left:20px!important;top:16.5px!important;width:auto!important;height:14px!important;}
-    [class*="MacWindowControlContainer_"] > :not(:last-child) {margin-right:11px!important;}
-    [class*="MacWindowControlContainer_"] .icon-container {position:relative;box-sizing:border-box;width:14px!important;height:14px!important;
-      background-image:radial-gradient(circle at 50% 22%,rgba(255,255,255,.42),rgba(255,255,255,.08) 48%,transparent 70%);
-      box-shadow:inset 0 .5px .5px rgba(255,255,255,.55),inset 0 -1px 1.5px rgba(0,0,0,.1),0 .5px 1px rgba(0,0,0,.08);}
-    [class*="MacWindowControlContainer_"]:not(.focused) .icon-container {
-      background-color:rgba(128,128,136,.2)!important;border-color:rgba(0,0,0,.1)!important;
-      -webkit-backdrop-filter:blur(6px) saturate(1.4);backdrop-filter:blur(6px) saturate(1.4);}
+    [class*="MacWindowControlContainer_"] > :not(:last-child) {margin-right:9px!important;}
+    [class*="MacWindowControlContainer_"] .icon-container {position:relative;box-sizing:border-box;width:14px!important;height:14px!important;}
+    ${windowStyle}
     ${windows ? '' : '[class^="VinylPageContainer_"] .page-header .left > .close {transform:translate(24px,8.5px);}'}
 
     /* ============ 玻璃视图键 ============ */

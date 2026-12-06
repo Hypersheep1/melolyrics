@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   [INPUT]: 播放页渲染器、封面工厂、播放页样式和网易云播放设置接口。
-  [OUTPUT]: 验证进度与歌词定位、翻译与侧栏切换。核对宿主接受或静默拒绝音量后的显示，以及随机与循环键单独移除后的恢复。慢挂载时核对最后一次关闭意图与其他侧栏的原宽度。核对队列上缘与宿主标题栏限制拖窗孔。缺失或失败时清除控件封面，忽略迟到的旧高清请求。验证临时与持续失败下的有限高清重试。系统菜单断线后可再次打开。顶部标签只在指针靠近时显示，网易云的播放器模式键与 mini 键隐藏。验证同页换父层时页脚重新跟随且保留进度时钟。空图集保留原生图标和自定义键的可见标记。
+  [OUTPUT]: 验证进度与歌词定位、翻译与侧栏切换。核对宿主接受或静默拒绝音量后的显示，以及随机与循环键单独移除后的恢复。慢挂载时核对最后一次关闭意图与其他侧栏的原宽度。核对队列上缘与宿主标题栏限制拖窗孔。缺失或失败时清除控件封面，忽略迟到的旧高清请求。验证临时与持续失败下的有限高清重试。系统菜单断线后可再次打开。顶部标签只在指针靠近时显示，网易云的播放器模式键与 mini 键隐藏。纯音乐、暂无歌词与只有署名时歌词键停用并居中封面。窗口按钮有本机图集时按聚焦态取格。验证同页换父层时页脚重新跟随且保留进度时钟。空图集保留原生图标和自定义键的可见标记。
             核对 Windows 缺少 data-testid 与旧版页脚（bar1）下的封面回退、遮罩图标替换、多余原生按钮隐藏及单行 5 键布局。
             「更多」菜单末尾的版本行随更新状态改变标题和可点状态，点按请求立即检查。
   [POS]: 浏览器加载生产控件。测试页面只提供播放器状态与侧栏。
@@ -280,6 +280,32 @@ async function verify() {
   refresh();
   translation.click();
   check(translation.disabled && String(actions) === 'true,false', '无译文时仍能切换翻译');
+  // 纯音乐与暂无歌词：歌词键停用，播放页居中封面，不改写歌词开关。带署名的纯音乐按歌词行识别，载入期间沿用上次判断。
+  const lyricState = snapshot['async:lyric'], viewBefore = page.dataset.hlView;
+  const lyriclessCase = async (patch, expected, label) => {
+    Object.assign(lyricState, {displayType:'default', isLoading:false, lyricLines:[{time:0,lyric:'第一句'}]}, patch);
+    refresh(); await paint();
+    const bare = lyrics.disabled && page.dataset.hlView === 'none' && lyrics.getAttribute('aria-pressed') === 'false';
+    check(expected ? bare : !lyrics.disabled && page.dataset.hlView === viewBefore, label);
+  };
+  const credits=[{time:0,lyric:"作词: Dan O'Donnell"},{time:0,lyric:"作曲: Dan O'Donnell"}];
+  await lyriclessCase({lyricLines:credits}, true, '只有作词作曲的歌词未识别');
+  await lyriclessCase({lyricLines:[...credits,{time:9,lyric:'Hey'}]}, false, '只有一句歌词的歌曲被误判为无歌词');
+  await lyriclessCase({lyricLines:[{time:5,lyric:'Verse: 第一句'},{time:9,lyric:'Me: 第二句'}]}, false, '带冒号的歌词被误判为署名');
+  await lyriclessCase({displayType:'pure', lyricLines:[]}, true, '纯音乐仍可打开歌词');
+  await lyriclessCase({displayType:'ask', lyricLines:[]}, true, '暂无歌词仍可打开歌词');
+  await lyriclessCase({lyricLines:[{time:0,lyric:'作曲 : 某人'},{time:0,lyric:'纯音乐，请欣赏'}]}, true, '带署名的纯音乐未识别');
+  Object.assign(lyricState, {isLoading:true, displayType:'default', lyricLines:[]}); refresh(); await paint();
+  check(lyrics.disabled && page.dataset.hlView === 'none', '歌词载入期间歌词键闪回');
+  await lyriclessCase({}, false, '有歌词的下一首没有回到原视图');
+  lyrics.click(); await paint();
+  const shownAgain = page.dataset.hlView;
+  lyrics.click(); await paint();
+  check(shownAgain !== page.dataset.hlView, '恢复后歌词键无法切换');
+  delete lyricState.displayType; delete lyricState.isLoading; delete lyricState.lyricLines;
+  refresh(); await paint();
+  // 切换视图会让歌词栏淡入淡出。等顶部标签所在的歌词栏可见，后续的命中检查不受过渡影响。
+  for (let i=0; i<120 && getComputedStyle(group).visibility!=='visible'; i++) await paint();
 
   // 宽窗使用网易云的可拖动标题栏。标签与标题栏各自接收点击。
   const select = query('.hl-layout-select');
@@ -333,6 +359,28 @@ async function verify() {
   const hidden = selector => getComputedStyle(query('.page-header .right '+selector)).display === 'none';
   check(hidden('[data-testid="tid_displaymode_entry_btn"]') && hidden('.vertical-line') && hidden('[aria-label="mini"]'), '定制布局仍显示网易云的播放器模式键或 mini 键');
   check(!hidden('.host-close'), '隐藏模式键时连带隐藏了右上角的其他宿主控件');
+  // macOS 全屏时网易云换用另一套顶栏，播放器模式键移进 .full-right。
+  const fullRight = document.createElement('div');
+  fullRight.className = 'draggable full-right';
+  fullRight.innerHTML = '<button data-testid="tid_displaymode_entry_btn">播放器模式</button>';
+  query('.page-header').append(fullRight);
+  check(getComputedStyle(fullRight.firstElementChild).display === 'none', '全屏顶栏仍显示网易云的播放器模式键');
+  fullRight.remove();
+  // 有本机窗口按钮图集时，三键贴系统位图：聚焦态取前三格，失焦态取后三格，盖过网易云的内联底色与描边。
+  const windowSheet = document.createElement('style');
+  windowSheet.textContent = playbackStyle({miniIcon:'', transport:'', speakers:'', windowButtons:'data:image/png;base64,AA=='});
+  const controls = document.createElement('div');
+  controls.className = 'showVinyPage MacWindowControlContainer_test focused';
+  controls.innerHTML = '<span class="icon-container" style="background-color:red;border:1px solid red"></span><span class="icon-container"></span><span class="icon-container"></span>';
+  document.head.append(windowSheet); document.body.append(controls);
+  const cells = () => [...controls.children].map(cell => getComputedStyle(cell).backgroundPositionX);
+  const first = getComputedStyle(controls.firstElementChild);
+  const focusedCells = cells();
+  controls.classList.remove('focused');
+  const blurredCells = cells();
+  check(first.backgroundImage.includes('data:image/png') && first.borderTopWidth === '0px' &&
+    String(focusedCells) === '0%,20%,40%' && String(blurredCells) === '60%,80%,100%', '窗口按钮未使用本机系统位图');
+  controls.remove(); windowSheet.remove();
   // 指针靠近标签才显示。进入与离开各用一道边界，伸进顶行的歌词不触发。
   const move = (x,y) => page.dispatchEvent(new PointerEvent('pointermove',{clientX:x,clientY:y,pointerType:'mouse',bubbles:true}));
   const near = element => element.hasAttribute('data-hl-near');
