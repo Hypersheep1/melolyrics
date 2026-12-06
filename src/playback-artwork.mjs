@@ -1,14 +1,18 @@
 /**
  * [INPUT]: 播放布局提供当前封面，宿主页脚提供曲目标识，播放状态提供暂停与恢复。
- * [OUTPUT]: createPlaybackArtwork 同步控件封面、高清请求和封面动画。缺图或解码失败时清除图片，忽略迟到的旧请求。当前高清图解码失败后至多重试一次。
+ * [OUTPUT]: createPlaybackArtwork 同步控件封面、高清请求和封面动画。缺图或解码失败时清除图片，忽略迟到的旧请求。当前高清图解码失败后至多重试一次。Windows 在缺少 data-testid 时回退匹配封面容器图片。
  * [POS]: playback.mjs 在布局内创建封面实例。page-modules.mjs 序列化此工厂供页面注入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 export function createPlaybackArtwork(art,layout,page,host) {
   const state={};
+  const fallbackCover='[class^="VinylCoverContainer_"] [class^="Cover_"] img,.vinyl [class^="Cover_"] img,[class^="VoiceCoverContainer_"] img';
+  function findCover() {
+    return layout.querySelector(host.cover) || (host.windows ? layout.querySelector(fallbackCover) : null);
+  }
   function isCurrent(image,url) {
     return art.isConnected && layout.hasAttribute('data-hl-layout') &&
-      layout.querySelector(host.cover)===image && image.complete && image.naturalWidth &&
+      findCover()===image && image.complete && image.naturalWidth &&
       (image.currentSrc || image.src)===url;
   }
   function reset() {
@@ -78,7 +82,7 @@ export function createPlaybackArtwork(art,layout,page,host) {
     })),{id:'hl-cover-playback',duration});
   }
   function sync() {
-    const image = layout.querySelector(host.cover);
+    const image = findCover();
     if(layout.dataset.hlLayout==='portrait' && state.turn?.id==='hl-cover-playback') state.turn.cancel();
     if (!image || (!image.getAttribute('src')?.trim() && !image.srcset.trim()) ||
        (image.complete && !image.naturalWidth)) {

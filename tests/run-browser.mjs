@@ -71,7 +71,7 @@ async function serve(request, response) {
       return;
     }
     const [, mode, directory, ...parts] = pathName.split('/');
-    if (!['native', 'css116'].includes(mode) || !['tests', 'src'].includes(directory)) throw Error();
+    if (!['native', 'css116'].includes(mode) || !['tests', 'src', 'windows'].includes(directory)) throw Error();
     if (directory === 'tests' && parts.join('/') === 'injection-source.mjs') {
       const filter = css => css116(css).filtered;
       const playback = playbackStyle({miniIcon:'', transport:'', speakers:''});

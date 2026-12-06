@@ -2,6 +2,7 @@
 <!--
   [INPUT]: 正式歌词、逐词绘制与播放页样式。合成暂停采样和视图切换。
   [OUTPUT]: 计数实际逐词绘制，核对淡出、隐藏、切回首帧和共享时钟。原生歌词被「求翻译」提示容器包住时，提示与原生歌词均不可见。非当前行的原句与译文模糊半径一致。
+            没有定制舞台时，暂无歌词、纯音乐与不能滚动的歌词使用舞台字体与字号，网易云的歌词工具条、提示与求歌词键不显示。
   [POS]: 两个独立 iframe 分别初始显示歌词和队列。由矩阵设置动效偏好。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -13,6 +14,7 @@
 import { createHostAdapter } from '../src/host.mjs';
 import { createWordEmphasis } from '../src/word-emphasis.mjs';
 import { playbackStyle } from '../src/playback-style.mjs';
+import { lyricStyle } from '../src/lyric-style.mjs';
 import { lyricMotionCall } from '../src/page-modules.mjs';
 
 const reports=[];
@@ -119,6 +121,43 @@ async function verify(initialView) {
     frame.remove();
   }
 }
+// 暂无歌词、纯音乐和不能滚动的歌词没有逐词时标，舞台不接管。原生组件改用舞台字体，网易云的歌词控件隐藏。
+function verifyNoStage() {
+  const frame=document.createElement('iframe');
+  frame.width=900;
+  frame.height=600;
+  document.body.append(frame);
+  try {
+    const win=frame.contentWindow, doc=win.document;
+    doc.body.innerHTML=`<main class="VinylPageContainer_test" data-hl-player="wide" data-hl-view="lyrics" data-hl-scene="song">
+        <div data-hl-layout="wide"><div class="TrackDisplayContainer_fixture">
+          <div class="area lyric-mode" id="ask"><div class="NoLyricContainer_fixture">
+            <div class="content"><div class="no-lyric"><span>暂 无 歌 词</span><div class="actions"><button>求歌词</button></div></div></div>
+            <div class="op-bar"><div class="LyricOperatorContainer_fixture" data-testid="tid_lyricoperator_wrap">Tr</div></div>
+          </div></div>
+          <div class="area lyric-mode" id="static"><div class="LyricContribuleTipContainer_fixture">
+            <div class="tip lyric-mode">该歌词暂无自动滚动，<span class="link">求滚动</span></div>
+            <div class="LyricDisplayInnerContainer_fixture"><ul class="lyric"><li class="line"><p>作曲: Someone</p></li></ul>
+              <div class="LyricOperatorContainer_fixture" data-testid="tid_lyricoperator_wrap">Tr</div></div>
+          </div></div>
+        </div></div>
+      </main>`;
+    const style=doc.createElement('style');
+    style.textContent=playbackStyle({miniIcon:'',transport:'',speakers:''})+lyricStyle();
+    doc.head.append(style);
+    const css=selector=>win.getComputedStyle(doc.querySelector(selector));
+    const hidden=[...doc.querySelectorAll('.op-bar,.actions,.tip,[data-testid="tid_lyricoperator_wrap"]')].filter(node=>win.getComputedStyle(node).display!=='none');
+    check('L41 隐藏网易云歌词控件',hidden.length===0,hidden.map(node=>node.className||node.dataset.testid));
+    const [ask,line]=[css('#ask .content'),css('#static .line')];
+    const staged=font=>font.fontWeight==='700' && /system-ui/.test(font.fontFamily);
+    check('L41 无舞台歌词字体',staged(ask) && staged(line) && ask.fontSize===line.fontSize && parseFloat(line.fontSize)>=18,
+      {ask:[ask.fontWeight,ask.fontFamily,ask.fontSize],line:[line.fontWeight,line.fontFamily,line.fontSize]});
+  } finally {
+    frame.remove();
+  }
+}
+try {verifyNoStage();}
+catch(error) {check('L41',false,error.message);}
 for(const view of ['lyrics','queue']) {
   try {await verify(view);}
   catch(error) {check('L38 '+view,false,error.message);}

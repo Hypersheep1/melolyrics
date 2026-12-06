@@ -3,10 +3,10 @@
  * [OUTPUT]: 菜单连接就绪时重置未完成的请求。 导出 installPlayback。封面响应切歌和暂停。播放栏随歌曲页的当前分页层移动，星标和音量与网易云同步。巡检回读宿主音量并补回缺失的模式按钮。
  *           窗口按钮对齐 macOS 26 位置。右下翻译键读写网易云歌词翻译设置。视图键以 playback-queue.mjs 的请求状态为准，切换歌词、队列与居中封面。
  *           左栏平移由页面根节点的 --hl-shift 驱动。进度条跟随原生输入并向歌词提供平滑时钟。卸下时仅保留轨道外观。
- *           原版恢复宿主标签属性与队列按钮位移。顶部沿用网易云标签。网页绘制玻璃与选中条，系统菜单按请求返回。顶部标签和右上角模式键在指针靠近时显示。
+ *           原版恢复宿主标签属性与队列按钮位移。顶部沿用网易云标签。网页绘制玻璃与选中条，系统菜单按请求返回。顶部标签在指针靠近时显示。
  *           定制播放页每次宿主闲置隐藏只请求恢复一次。同一 store 的订阅共用此上限。
  * [POS]: page-source.mjs 装配进页面源码，attach-player 注入。再次接管时仅更新相同控件结构的样式。
- *           Windows 按钮图标随原生播放状态更新。
+ *           Windows 按钮图标随原生播放状态更新，并为 .middle 子控件标记后备角色以兼容旧版或缺少 data-testid 的页脚结构。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { createHostAdapter } from './host.mjs';
@@ -270,7 +270,12 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
       for(const [label,selector] of [['收藏到歌单','[data-testid="tid_playbar_collect_btn"]']]) {
         const action=document.createElement('button');
         action.type='button';action.textContent=label;
-        action.onclick=()=>{details.open=false;page.querySelector('.page-footer '+selector)?.click();};
+        action.onclick=()=>{
+          details.open=false;
+          const target=page.querySelector('.page-footer '+selector) ||
+            (host.windows && page.querySelector('.page-footer [data-log*="btn_pc_add"],.page-footer [title="收藏到歌单"]'));
+          target?.click();
+        };
         list.append(action);
       }
       // 歌词布局：写入隐藏的下拉框并复用其 onchange，存储与同步只有一条路径。
@@ -292,16 +297,54 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
       syncFavorite(state);
     }
     if(!middle || preferred==='original') return;
-    if(host.windows && state.iconMiddle!==middle) {
-      state.iconObserver?.disconnect();
-      state.iconMiddle=middle;
-      const syncPlayIcon=()=>{
-        const play=middle.querySelector('.play-btn');
-        if(play) play.toggleAttribute('data-hl-pausing',play.matches('[aria-label="pause"]') || !!play.querySelector('[aria-label="pause"]'));
+    if(host.windows) {
+      const syncWindowsMiddle=()=>{
+        const native=[...middle.children].filter(el=>!el.classList.contains('hl-mode'));
+        const assigned=new Map();
+        let play,prev,next,playlistBtn;
+        for(const el of native) {
+          const log=el.getAttribute('data-log') || '';
+          const testId=el.getAttribute('data-testid') || '';
+          const titleText=el.getAttribute('title') || '';
+          if(!play && (el.classList.contains('play-btn') || el.id==='btn_pc_minibar_play' ||
+            testId==='tid_playbar_play_btn' || el.querySelector('.cmd-icon-play,.cmd-icon-pause,[aria-label="play"],[aria-label="pause"]'))) {
+            play=el;assigned.set(el,'play');
+          } else if(!prev && (testId==='tid_playbar_prev_btn' || log.includes('btn_pc_previous') ||
+            titleText.startsWith('上一首') || el.querySelector('.cmd-icon-pre,[aria-label="pre"],[title^="上一首"]'))) {
+            prev=el;assigned.set(el,'prev');
+          } else if(!next && (testId==='tid_playbar_next_btn' || log.includes('btn_pc_next') ||
+            titleText.startsWith('下一首') || el.querySelector('.cmd-icon-next,[aria-label="next"],[title^="下一首"]'))) {
+            next=el;assigned.set(el,'next');
+          } else if(!playlistBtn && (testId==='tid_playbar_playlist_btn' || log.includes('btn_pc_minibar_playlist') ||
+            el.querySelector('.cmd-icon-playlist,[aria-label="playlist"],[title="播放列表"]'))) {
+            playlistBtn=el;assigned.set(el,'playlist');
+          }
+        }
+        if(play) {
+          const idx=native.indexOf(play);
+          if(!prev && idx>0 && !assigned.has(native[idx-1]) && native[idx-1].tagName==='BUTTON') {
+            prev=native[idx-1];assigned.set(prev,'prev');
+          }
+          if(!next && idx+1<native.length && !assigned.has(native[idx+1]) && native[idx+1].tagName==='BUTTON') {
+            next=native[idx+1];assigned.set(next,'next');
+          }
+        }
+        for(const el of native) {
+          const role=assigned.get(el) || 'hidden';
+          if(el.getAttribute('data-hl-win-role')!==role) el.setAttribute('data-hl-win-role',role);
+        }
+        if(play) {
+          const pausing=play.matches('[aria-label="pause"]') || !!play.querySelector('[aria-label="pause"]');
+          if(play.hasAttribute('data-hl-pausing')!==pausing) play.toggleAttribute('data-hl-pausing',pausing);
+        }
       };
-      state.iconObserver=new MutationObserver(syncPlayIcon);
-      state.iconObserver.observe(middle,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-label']});
-      syncPlayIcon();
+      if(state.iconMiddle!==middle) {
+        state.iconObserver?.disconnect();
+        state.iconMiddle=middle;
+        state.iconObserver=new MutationObserver(syncWindowsMiddle);
+        state.iconObserver.observe(middle,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-label','class','data-testid','data-log','title']});
+      }
+      syncWindowsMiddle();
     }
     const footer=middle.closest('.page-footer');
     if(state.footer!==footer || state.pageMotion?.pane!==layout.parentElement) {
@@ -314,7 +357,7 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
       state.footer=footer;
       state.artwork.updatePlayback(state.store?.getState().playing?.playingState);
     }
-    const native=footer.querySelector('[data-testid="tid_redstar_btn"]');
+    const native=footer.querySelector(host.windows ? '[data-testid="tid_redstar_btn"],[data-log*="btn_pc_like"]' : '[data-testid="tid_redstar_btn"]');
     if(state.likeButton!==native) {
       state.likeObserver?.disconnect();
       state.likeButton=native;
@@ -425,7 +468,7 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
   }
   function placeVolume(state) {
     // 播放键中心到音量条中心，等于播放键中心到进度条中心。
-    const footer=state.footer,play=footer?.querySelector('.middle .play-btn'),rail=footer?.querySelector('.slider-vinyl,[class*="slider"]');
+    const footer=state.footer,play=footer?.querySelector(host.windows ? '.middle .play-btn,.middle [data-hl-win-role="play"]' : '.middle .play-btn'),rail=footer?.querySelector('.slider-vinyl,[class*="slider"]');
     if(!play?.offsetWidth || !rail?.offsetWidth) return;
     const f=footer.getBoundingClientRect(),p=play.getBoundingClientRect(),r=rail.getBoundingClientRect();
     const playCenter=p.top+p.height/2,railCenter=r.top+r.height/2;
@@ -498,7 +541,7 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
   }
 
   // ============ 靠近显示 ============
-  // 顶部标签与右上角模式键平时透明。指针进入控件外扩 12 点的范围才显示，移出外扩 32 点的范围才隐藏。
+  // 顶部标签平时透明。指针进入控件外扩 12 点的范围才显示，移出外扩 32 点的范围才隐藏。
   // 两道边界之间保持原状态：指针沿边缘移动时不闪烁，伸进顶行的歌词也碰不到显示范围。
   const nearEnter=12,nearLeave=32;
   function bindReveal(page,targets) {
@@ -622,13 +665,10 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
         for (const element of mounts.keys()) if(element.isConnected) mount(element);
       };
       state = {art,select,page,artwork:createArtwork(art,layout,page,host)};
-      // 标签只在歌词视图且歌曲页完全展开时参与。右上角模式键由网易云重建时按需重新查找。
-      let modeEntry;
+      // 标签只在歌词视图且歌曲页完全展开时参与。
       state.reveal=bindReveal(page,()=>{
-        if(!page.dataset.hlPlayer) return [];
-        if(!modeEntry?.isConnected) modeEntry=page.querySelector('.page-header .right.draggable');
-        const tabsShown=page.dataset.hlView==='lyrics' && page.hasAttribute('data-hl-covered') && page.dataset.hlScene!=='comment';
-        return [tabsShown && state.tabs,modeEntry].filter(Boolean);
+        const tabsShown=page.dataset.hlPlayer && page.dataset.hlView==='lyrics' && page.hasAttribute('data-hl-covered') && page.dataset.hlScene!=='comment';
+        return tabsShown && state.tabs ? [state.tabs] : [];
       });
       mounts.set(layout,state);
     }
@@ -641,20 +681,6 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
     }
     mountControls(layout,state);
     mountViews(layout,state);
-    if(host.windows) {
-      const right=page.querySelector('.page-header .right.draggable');
-      if(state.rightBar!==right) {
-        state.rightObserver?.disconnect();
-        state.rightBar?.removeAttribute('data-hl-expanded');
-        state.rightBar=right;
-        if(right) {
-          const syncExpanded=()=>right.toggleAttribute('data-hl-expanded',Boolean(right.querySelector('[aria-expanded="true"]')));
-          state.rightObserver=new MutationObserver(syncExpanded);
-          state.rightObserver.observe(right,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-expanded']});
-          syncExpanded();
-        }
-      }
-    }
   }
   function unmount(layout,item) {
     item.unsubscribe?.();
@@ -665,8 +691,6 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
     item.railKeeper?.dispose();
     item.likeObserver?.disconnect();
     item.iconObserver?.disconnect();
-    item.rightObserver?.disconnect();
-    item.rightBar?.removeAttribute('data-hl-expanded');
     item.artwork.clear();
     for(const node of [item.art,item.select,item.actions,item.volume?.group,item.views?.group]) node?.remove();
     item.modeButtons?.forEach(button=>button.remove());

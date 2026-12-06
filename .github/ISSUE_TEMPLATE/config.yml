@@ -6,5 +6,5 @@ contact_links:
     url: https://github.com/Hypersheep1/melolyrics/security/advisories/new
     about: 请私密报告，不要公开提交。见 SECURITY.md。
   - name: 安装与使用说明
-    url: https://github.com/Hypersheep1/melolyrics#安装
+    url: https://github.com/Hypersheep1/melolyrics#下载
     about: 安装、放行 .command、升级和卸载的步骤。

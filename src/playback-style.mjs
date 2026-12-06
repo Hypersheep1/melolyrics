@@ -1,9 +1,9 @@
 /**
  * [INPUT]: 发布包中由 attach-player 在页面源码里填入 render-symbols 生成的本机图标数据 URL。测试直接传入。
  * [OUTPUT]: 导出 playbackStyle，生成播放页样式，覆盖原生进度条的绘制层。只定位包含队列内容的侧栏。队列规则只认 body[data-hl-queue-frame]，不依赖网易云延迟添加的 vinyl-mode。已标记的队列空壳整体隐藏，宿主背景模糊和阴影不露出。保留原生队列锚点的几何并移出定制布局的焦点顺序。缺少图集时保留原生图标，自定义键显示文字或符号。
- * [POS]: playback.mjs 写入视图状态。顶部标签、翻译键与视图键共用玻璃样式。歌词与队列共用一个滑动选中圆。纵向窗口为封面、标签和底部控件分别留出空间。顶部标签与右上角模式键按 data-hl-near 显示。
+ * [POS]: playback.mjs 写入视图状态。顶部标签、翻译键与视图键共用玻璃样式。歌词与队列共用一个滑动选中圆。纵向窗口为封面、标签和底部控件分别留出空间。顶部标签按 data-hl-near 显示。网易云的播放器模式键与 mini 键隐藏。
  *        已挂载队列的外壳只在列表矩形内接收点击。左栏控件、标题栏和右下胶囊直接可用，点击列表外不关闭队列。
- *        Windows CEF 使用可解析的焦点、队列、位移和播放图标状态规则，保留 Windows 原生窗口按钮。
+ *        Windows CEF 使用可解析的焦点、队列、位移、页脚角色与播放图标状态规则，保留 Windows 原生窗口按钮。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 export function playbackStyle({ miniIcon, transport, speakers, iconsCss, radiusCss }, windows = false) {
@@ -210,11 +210,10 @@ export function playbackStyle({ miniIcon, transport, speakers, iconsCss, radiusC
     .hl-mode::after {--hl-symbol:4;width:clamp(17px,3vh,25px);height:clamp(17px,3vh,25px);}
     .hl-mode.hl-repeat::after {--hl-symbol:5;width:clamp(17px,2.8vh,24px);height:clamp(17px,2.8vh,24px);}
     .hl-mode.hl-repeat[data-single]::after {--hl-symbol:6;}
-    /* 右上角模式键与顶部标签一样靠近才显示，离开 0.7 秒后淡出。模式弹窗打开期间保持可见。 */
-    [class^="VinylPageContainer_"][data-hl-player] .page-header .right.draggable {
-      opacity:0;transition:opacity .16s ease .7s;}
-    [class^="VinylPageContainer_"][data-hl-player] .page-header .right.draggable:is([data-hl-near],:hover,${focus}${windows ? ',[data-hl-expanded]' : ',:has([aria-expanded="true"])'}) {
-      opacity:1;transition:opacity .22s ease;}
+    /* 定制布局由「更多」菜单切换歌词布局，不用网易云的播放器模式键与 mini 键。两键连同分隔线一律隐藏，靠近与全屏都不显示。
+       只隐藏这三项，右上角的其他宿主控件保留。 */
+    [class^="VinylPageContainer_"][data-hl-player] .page-header .right.draggable > :is([data-testid="tid_displaymode_entry_btn"],.vertical-line),
+    [class^="VinylPageContainer_"][data-hl-player] .page-header .right.draggable [aria-label="mini"] {display:none!important;}
     [class^="VinylPageContainer_"][data-hl-player="portrait"] .vinyl-page-bar-wrapper>.middle {
       grid-template-columns:repeat(3,minmax(0,1fr));width:min(100%,42.5vh);height:25.2vh!important;align-items:center; }
     [class^="VinylPageContainer_"][data-hl-player="portrait"] .middle :is(.hl-mode,[data-testid="tid_playmode_btn"]) {display:none!important;}
@@ -222,6 +221,21 @@ export function playbackStyle({ miniIcon, transport, speakers, iconsCss, radiusC
       width:clamp(24px,5.55vh,52px);height:clamp(24px,5.55vh,52px);}
     [class^="VinylPageContainer_"][data-hl-player="portrait"] .middle .play-btn::after {
       width:clamp(28px,6.5vh,60px);height:clamp(28px,6vh,56px);}
+    ${windows ? `
+    [class^="VinylPageContainer_"][data-hl-player] .middle :is([data-hl-win-role="prev"],[data-hl-win-role="play"],[data-hl-win-role="next"]) {
+      position:relative;width:44px!important;height:44px!important;min-width:0!important;overflow:visible;}
+    [class^="VinylPageContainer_"][data-hl-player] .middle[data-hl-modes] > [data-hl-win-role="hidden"] {display:none!important;}
+    [class^="VinylPageContainer_"][data-hl-player] .middle[data-hl-modes] > [data-hl-win-role="playlist"] {
+      position:fixed!important;left:0!important;top:0!important;
+      width:var(--hl-view-size)!important;height:var(--hl-view-size)!important;min-width:0!important;margin:0!important;
+      visibility:hidden;pointer-events:none;}
+    [class^="VinylPageContainer_"][data-hl-player="portrait"] .middle [data-hl-win-role="hidden"] {display:none!important;}
+    [class^="VinylPageContainer_"][data-hl-player="portrait"] .middle :is([data-hl-win-role="prev"],[data-hl-win-role="next"])::after {
+      width:clamp(24px,5.55vh,52px);height:clamp(24px,5.55vh,52px);}
+    [class^="VinylPageContainer_"][data-hl-player="portrait"] .middle [data-hl-win-role="play"]::after {
+      width:clamp(28px,6.5vh,60px);height:clamp(28px,6vh,56px);}
+    [class^="VinylPageContainer_"][data-hl-player] .page-header .right.draggable > [class*="DidplayModeEntryStyle"] {display:none!important;}
+    ` : ''}
     .hl-volume {display:none;}
     [class^="VinylPageContainer_"][data-hl-player] .page-footer > .hl-volume {
       --hl-volume-gap:clamp(4px,.8vh,9px);
@@ -351,8 +365,7 @@ export function playbackStyle({ miniIcon, transport, speakers, iconsCss, radiusC
     [data-hl-player="portrait"] .page-footer :is(button,.slider-vinyl,.hl-volume) {pointer-events:auto;}
     @media(prefers-reduced-motion:reduce) {
       [data-hl-layout] [class^="TrackDisplayContainer_"] > .tab-group,
-      [data-hl-layout] [class^="TrackDisplayContainer_"] > .tab-group::after,
-      [class^="VinylPageContainer_"][data-hl-player] .page-header .right.draggable {transition:none;}}
+      [data-hl-layout] [class^="TrackDisplayContainer_"] > .tab-group::after}
 
     /* ============ 右栏视图 ============ */
     /* data-hl-view：lyrics 显示歌词，queue 在右栏显示播放列表，none 时左栏整体滑到中央。 */

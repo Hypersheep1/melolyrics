@@ -1,4 +1,9 @@
-// Per-user Shell link integration (login startup, Start Menu shortcut, and legacy shortcut restoration).
+/**
+ * [INPUT]: 依赖 Windows Shell 链接 COM 接口、当前用户的启动与开始菜单目录。
+ * [OUTPUT]: 提供 ShortcutIntegration：登录自启开关、开始菜单入口、旧快捷方式的备份、迁移与还原。
+ * [POS]: windows/ 的快捷方式层。Launcher、Setup 与 Uninstall 共用，只改当前用户的快捷方式。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 using System;
 using System.Collections.Generic;
 using System.IO;

@@ -1,7 +1,8 @@
 <!doctype html>
 <!--
   [INPUT]: 播放页渲染器、封面工厂、播放页样式和网易云播放设置接口。
-  [OUTPUT]: 验证进度与歌词定位、翻译与侧栏切换。核对宿主接受或静默拒绝音量后的显示，以及随机与循环键单独移除后的恢复。慢挂载时核对最后一次关闭意图与其他侧栏的原宽度。核对队列上缘与宿主标题栏限制拖窗孔。缺失或失败时清除控件封面，忽略迟到的旧高清请求。验证临时与持续失败下的有限高清重试。系统菜单断线后可再次打开。顶部标签和右上角模式键只在指针靠近时显示。验证同页换父层时页脚重新跟随且保留进度时钟。空图集保留原生图标和自定义键的可见标记。
+  [OUTPUT]: 验证进度与歌词定位、翻译与侧栏切换。核对宿主接受或静默拒绝音量后的显示，以及随机与循环键单独移除后的恢复。慢挂载时核对最后一次关闭意图与其他侧栏的原宽度。核对队列上缘与宿主标题栏限制拖窗孔。缺失或失败时清除控件封面，忽略迟到的旧高清请求。验证临时与持续失败下的有限高清重试。系统菜单断线后可再次打开。顶部标签只在指针靠近时显示，网易云的播放器模式键与 mini 键隐藏。验证同页换父层时页脚重新跟随且保留进度时钟。空图集保留原生图标和自定义键的可见标记。
+            核对 Windows 缺少 data-testid 与旧版页脚（bar1）下的封面回退、遮罩图标替换、多余原生按钮隐藏及单行 5 键布局。
             「更多」菜单末尾的版本行随更新状态改变标题和可点状态，点按请求立即检查。
   [POS]: 浏览器加载生产控件。测试页面只提供播放器状态与侧栏。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,7 +12,7 @@
 <title>播放页控件回归</title>
 <style>body{margin:0}.page-header{position:absolute;z-index:1;inset:0 0 auto;height:72px;pointer-events:auto}#result{position:fixed;bottom:0;pointer-events:none;margin:0}.page-header .right{position:absolute;right:40px;top:33px;width:140px;height:34px}</style>
 <pre id="result">正在验证播放控件…</pre>
-<main class="VinylPageContainer_test"><div class="page-header draggable"><div class="right draggable"><button aria-expanded="false">默认模式</button></div></div>
+<main class="VinylPageContainer_test"><div class="page-header draggable"><div class="right draggable"><button data-testid="tid_displaymode_entry_btn" aria-expanded="false">播放器模式</button><div class="vertical-line"></div><div class="WindowOpBar"><span role="img" aria-label="mini">mini</span><button class="host-close">关闭</button></div></div></div>
   <div><div class="VinylPageLayoutContainer_test"><div class="display">
     <div class="TrackTitleContainer_test"><div class="title">菜单重连测试</div></div>
     <div class="TrackDisplayContainer_test"><ul class="tab-group"><li class="tab active">歌词</li><li class="tab">百科</li><li class="tab">相似推荐</li></ul><div class="area"></div></div>
@@ -328,32 +329,27 @@ async function verify() {
   window.__hlMenuReady(false);
   select.value = oldMode; select.onchange();
   await paint();
-  // 指针靠近标签或右上角模式键才显示。进入与离开各用一道边界，伸进顶行的歌词不触发。
-  const modeEntry = query('.page-header .right');
+  // 网易云的播放器模式键、分隔线与 mini 键在定制布局中隐藏，右上角的其他宿主控件保留。
+  const hidden = selector => getComputedStyle(query('.page-header .right '+selector)).display === 'none';
+  check(hidden('[data-testid="tid_displaymode_entry_btn"]') && hidden('.vertical-line') && hidden('[aria-label="mini"]'), '定制布局仍显示网易云的播放器模式键或 mini 键');
+  check(!hidden('.host-close'), '隐藏模式键时连带隐藏了右上角的其他宿主控件');
+  // 指针靠近标签才显示。进入与离开各用一道边界，伸进顶行的歌词不触发。
   const move = (x,y) => page.dispatchEvent(new PointerEvent('pointermove',{clientX:x,clientY:y,pointerType:'mouse',bubbles:true}));
   const near = element => element.hasAttribute('data-hl-near');
   for (let i=0; i<20 && !page.hasAttribute('data-hl-covered'); i++) await paint();
-  const zone = group.getBoundingClientRect(), entry = modeEntry.getBoundingClientRect();
-  const across = zone.left+zone.width/2, level = entry.top+entry.height/2;
+  const zone = group.getBoundingClientRect();
+  const across = zone.left+zone.width/2;
   move(across, zone.bottom+20);
   check(!near(group), '标签下方 20 点的歌词触发了标签');
   move(across, zone.bottom+8);
-  check(near(group) && !near(modeEntry), '靠近标签没有显示，或连带显示了右上角模式键');
+  check(near(group), '靠近标签没有显示');
   move(across, zone.bottom+24);
   check(near(group), '标签在离开边界之前提前隐藏');
   move(across, zone.bottom+40);
   check(!near(group), '远离标签后仍然显示');
-  move(entry.left-8, level);
-  check(near(modeEntry) && !near(group), '靠近右上角模式键没有显示');
-  move(entry.left-28, level);
-  check(near(modeEntry), '模式键在离开边界之前提前隐藏');
-  await wait(320);
-  check(getComputedStyle(modeEntry).opacity === '1', '靠近后模式键仍不可见');
-  move(entry.left-60, level);
-  check(!near(modeEntry), '远离模式键后仍然显示');
-  move(entry.left-8, level);
+  move(across, zone.bottom+8);
   page.dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}));
-  check(!near(group) && !near(modeEntry), '指针离开窗口后控件仍然显示');
+  check(!near(group), '指针离开窗口后标签仍然显示');
   // 在同一帧的 ResizeObserver 通知中检查拖动。两帧之间系统可能已经判定停稳。
   let measures=0;
   const box=group.getBoundingClientRect.bind(group);
@@ -601,9 +597,91 @@ function verifyIconFallback() {
   } finally {frame.remove();}
 }
 
+async function verifyWindowsFallback() {
+  const iconsCss = await (await fetch('../windows/kit/icons.css')).text();
+  const winCss = playbackStyle({ iconsCss }, true);
+  const coverUrl = 'data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2264%22%20height=%2264%22%3E%3Crect%20width=%2264%22%20height=%2264%22%20fill=%22%23369%22/%3E%3C/svg%3E';
+  const svg = '<svg width="20" height="20"><rect width="20" height="20" fill="white"/></svg>';
+  for (const [label, middleHtml] of [
+    ['无 data-testid 页脚', `
+      <div data-log='{"oid":"btn_pc_playmode"}'><button><span class="cmd-icon cmd-icon-order">${svg}</span></button></div>
+      <button data-log='{"oid":"btn_pc_previous"}' title="上一首（Ctrl + Left）"><span class="cmd-icon cmd-icon-pre">${svg}</span></button>
+      <button class="play-btn"><span aria-label="pause">${svg}</span></button>
+      <button data-log='{"oid":"btn_pc_next"}'><span class="cmd-icon cmd-icon-next" title="下一首（Ctrl + Right）">${svg}</span></button>
+      <button aria-haspopup="dialog"><span class="cmd-icon cmd-icon-playlist" title="播放列表">${svg}</span></button>
+    `],
+    ['旧版页脚 bar1', `
+      <button data-testid="tid_redstar_btn" data-log='{"oid":"btn_pc_like"}'><span aria-label="like">${svg}</span></button>
+      <button data-log='{"oid":"btn_pc_previous"}' title="上一首（Ctrl + Left）"><span class="cmd-icon cmd-icon-pre">${svg}</span></button>
+      <button data-testid="tid_playbar_play_btn" class="play-btn"><span aria-label="pause">${svg}</span></button>
+      <button data-log='{"oid":"btn_pc_next"}'><span class="cmd-icon cmd-icon-next" title="下一首（Ctrl + Right）">${svg}</span></button>
+      <div data-testid="tid_playmode_btn" data-log='{"oid":"btn_pc_playmode"}'><button><span class="cmd-icon cmd-icon-order">${svg}</span></button></div>
+    `],
+  ]) {
+    const frame = document.createElement('iframe');
+    frame.style.cssText = 'position:fixed;left:0;top:0;width:1100px;height:760px;border:0;opacity:0;pointer-events:none';
+    document.body.append(frame);
+    try {
+      const doc = frame.contentDocument, win = frame.contentWindow;
+      doc.body.innerHTML = `<main class="VinylPageContainer_test">
+        <div class="page-header draggable"><div class="right draggable">
+          <button class="DidplayModeEntryStyleNew_test">播放器模式</button>
+          <div class="vertical-line"></div>
+          <div class="WindowOpBarContainer_test"><span aria-label="minimize">最小化</span><span aria-label="close">关闭</span></div>
+        </div></div>
+        <div><div class="VinylPageLayoutContainer_test">
+          <div class="vinyl"><div class="VinylCoverContainer_test"><div class="Cover_test"><img src="${coverUrl}"></div></div></div>
+          <div class="display">
+            <div class="TrackTitleContainer_test"><div class="title">Win回退测试</div></div>
+            <div class="TrackDisplayContainer_test"><ul class="tab-group"><li class="tab active">歌词</li></ul><div class="area"></div></div>
+          </div>
+        </div></div>
+        <div class="page-footer">
+          <div><div class="slider-vinyl" style="position:relative;width:300px;--track-precent:40%"><div class="track"></div><input type="range" min="0" max="100" value="40"></div></div>
+          <div class="vinyl-page-bar-wrapper"><div class="middle">${middleHtml}</div></div>
+        </div>
+      </main>`;
+      const img = doc.querySelector('.Cover_test img');
+      if (!img.complete) await new Promise(r => img.addEventListener('load', r, { once: true }));
+      let playlistClicks = 0;
+      const plBtn = doc.querySelector('.cmd-icon-playlist')?.closest('button');
+      if (plBtn) plBtn.onclick = () => { playlistClicks++; };
+      const st = { playing: { playingMode: 'playOrder', playingState: 2, playingVolume: .5 }, setting: { lyricMode: 'none' }, 'async:lyric': { tlyricLines: [] } };
+      doc.querySelector('.middle').__reactFiberTest = { memoizedProps: { store: { getState: () => st, subscribe: () => () => {}, dispatch() {} } } };
+      win.Function('location', 'css', 'const host={...' + hostSource + ',windows:true};' + playbackCall('css'))({ protocol: 'orpheus:' }, winCss);
+      await new Promise(r => win.requestAnimationFrame(() => win.requestAnimationFrame(r)));
+      const artBg = doc.querySelector('.hl-artwork').style.getPropertyValue('--hl-art-image');
+      check(artBg.includes('data:image/svg+xml'), label + '：缺少 data-testid 时封面未回退加载');
+      const middle = doc.querySelector('.middle');
+      const visible = [...middle.children].filter(el => {
+        const cs = win.getComputedStyle(el);
+        return cs.display !== 'none' && cs.visibility !== 'hidden';
+      });
+      check(visible.length === 5, label + '：.middle 可见控件应为 5 个，实际 ' + visible.length);
+      const tops = visible.map(el => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2);
+      check(Math.max(...tops) - Math.min(...tops) < 8, label + '：.middle 控件折行错位 ' + JSON.stringify(tops));
+      for (const role of ['prev', 'play', 'next']) {
+        const btn = middle.querySelector('[data-hl-win-role="' + role + '"]');
+        check(Boolean(btn), label + '：未标记 ' + role);
+        check(win.getComputedStyle(btn.querySelector('svg')).opacity === '0', label + '：' + role + ' 原生 svg 未透明');
+        check(win.getComputedStyle(btn, '::after').webkitMaskImage.includes('data:image/'), label + '：' + role + ' 未应用遮罩图');
+      }
+      if (plBtn) {
+        const plCs = win.getComputedStyle(plBtn);
+        check(plCs.position === 'fixed' && plCs.visibility === 'hidden', label + '：原生播放列表键未隐藏定位');
+        doc.querySelector('.hl-view-queue').click();
+        check(playlistClicks === 1, label + '：无 data-testid 时队列按钮未能触发原生列表键');
+      }
+      check(win.getComputedStyle(doc.querySelector('.DidplayModeEntryStyleNew_test')).display === 'none', label + '：无 data-testid 时播放器模式键未隐藏');
+      check(win.getComputedStyle(doc.querySelector('[aria-label="close"]')).display !== 'none', label + '：关闭键被误隐藏');
+    } finally { frame.remove(); }
+  }
+}
+
 const result = query('#result');
 try {
   verifyIconFallback();
+  await verifyWindowsFallback();
   Function('location', 'const host='+hostSource+';'+lyricMotionCall('undefined'))({protocol:'orpheus:'});
   await verify();
   await verifyProgress();

@@ -1,8 +1,8 @@
 param(
     [Parameter(Mandatory=$false)][string]$NodeExe = 'node',
     [Parameter(Mandatory=$false)][string]$FontsDir = '',
-    [Parameter(Mandatory=$false)][string]$Version = '1.1.1',
-    [Parameter(Mandatory=$false)][string]$FileVersion = '1.1.1.0',
+    [Parameter(Mandatory=$false)][string]$Version = '1.1.2',
+    [Parameter(Mandatory=$false)][string]$FileVersion = '1.1.2.0',
     [Parameter(Mandatory=$true)][string]$Destination
 )
 $ErrorActionPreference = 'Stop'
@@ -118,10 +118,15 @@ $commonFlags = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+',
 
 $launchSources = @(
     (Join-Path $PSScriptRoot 'Launcher.cs'),
+    (Join-Path $PSScriptRoot 'PlayerDiscovery.cs'),
     (Join-Path $PSScriptRoot 'NativeBridge.cs'),
+    (Join-Path $PSScriptRoot 'LoopbackFontServer.cs'),
+    (Join-Path $PSScriptRoot 'ReleaseTransport.cs'),
+    (Join-Path $PSScriptRoot 'WindowsUpdater.cs'),
     (Join-Path $PSScriptRoot 'ShortcutIntegration.cs'),
     (Join-Path $PSScriptRoot 'SharedAssets.cs'),
     (Join-Path $PSScriptRoot 'PlayerCorners.cs'),
+    (Join-Path $PSScriptRoot 'SquircleGeometry.cs'),
     $digestSource
 )
 

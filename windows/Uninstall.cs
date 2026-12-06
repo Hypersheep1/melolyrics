@@ -1,4 +1,9 @@
-// GUI uninstaller. Only remove the files that this build owns.
+/**
+ * [INPUT]: 构建期生成的 OwnedFiles.cs 清单、用户安装目录与卸载注册表项。
+ * [OUTPUT]: Uninstall 只清理本构建拥有的文件、快捷方式、登录项、更新暂存目录与卸载注册表，支持 /S 静默卸载。
+ * [POS]: Windows x64 图形与静默卸载程序入口（Uninstall.exe）。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -92,6 +97,13 @@ static class Uninstall
             if (key == null || !String.Equals(key.GetValue("InstallLocation") as string, root, StringComparison.OrdinalIgnoreCase)) return;
         }
         Registry.CurrentUser.DeleteSubKey(Key, false);
+        try { Registry.CurrentUser.DeleteSubKeyTree(WindowsUpdater.SettingsRegistryPath, false); } catch { }
+        try
+        {
+            string updateDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MeloLyrics-Windows", "update");
+            if (Directory.Exists(updateDir)) Directory.Delete(updateDir, true);
+        }
+        catch { }
     }
 
     static void ScheduleSelfDelete(string helperPath)
