@@ -8,7 +8,8 @@ https://github.com/user-attachments/assets/9e700af2-9f75-4313-8231-b04e62ad51b6
 
 - **逐词歌词。** 有逐词时间的歌曲随演唱点亮。短词随演唱略微抬起，亮色连续扫过笔画。慢唱时，相邻的字连成一道波依次抬起。只有慢唱会发光，一个字唱得越久，光晕越亮。自然换到下一句时，整行上移并轻轻回弹。
 - **专辑色背景。** 封面随暂停和切歌缩放，背景从专辑封面取色。有网易云节拍标记时，背景随每一拍轻轻起伏，约 0.6 秒内停稳。
-- **播放控件。** 进度条在网易云的两次时间更新之间连续前进，拖动时跟手。点击右侧歌词直接定位。右下角在歌词、播放队列和居中封面三种视图间切换。顶部标签和模式键平时隐藏，指针靠近才显示。
+- **播放控件。** 进度条在网易云的两次时间更新之间连续前进，拖动时跟手。点击右侧歌词直接定位。右下角在歌词、播放队列和居中封面三种视图间切换。顶部标签平时隐藏，指针靠近才显示。网易云的播放器模式键和 mini 键不再出现。
+- **没有滚动歌词时同样统一。** 暂无歌词、纯音乐和不能滚动的歌词使用定制歌词的字体与字号，网易云的歌词工具条、求歌词键和求滚动提示不再出现。
 - **统一字体。** macOS 把网易云的界面字体换成系统字体：中文用苹方，西文和数字用 SF Pro。Windows 默认使用随包附带的开源字体 Inter 与思源黑体，本机装有 SF Pro 和苹方时优先使用。
 - **自动更新（macOS）。** 后台监听器每 6 小时检查一次 GitHub 上的新版，等你退出网易云时再替换，不打断正在播放的歌。
 
@@ -28,9 +29,9 @@ https://github.com/user-attachments/assets/9e700af2-9f75-4313-8231-b04e62ad51b6
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| macOS 14+（Apple Silicon / Intel） | `MeloLyrics-1.1.1-macOS-universal.zip` | 解压后双击 **Install.command** |
-| Windows 10 / 11 x64 | `MeloLyrics-1.1.1-x64-Setup.exe` | 安装版，创建「开始」菜单入口 |
-| Windows 10 / 11 x64 | `MeloLyrics-1.1.1-x64-Portable.zip` | 免安装版，解压即用 |
+| macOS 14+（Apple Silicon / Intel） | `MeloLyrics-1.1.2-macOS-universal.zip` | 解压后双击 **Install.command** |
+| Windows 10 / 11 x64 | `MeloLyrics-1.1.2-x64-Setup.exe` | 安装版，创建「开始」菜单入口 |
+| Windows 10 / 11 x64 | `MeloLyrics-1.1.2-x64-Portable.zip` | 免安装版，解压即用 |
 
 macOS 发布包附有同名 `.sha256` 校验文件，Windows 的两个文件的校验值列在 `SHA256SUMS.txt` 中。
 
@@ -124,7 +125,7 @@ macOS 发布包附有同名 `.sha256` 校验文件，Windows 的两个文件的�
 
 ### 安装版
 
-1. 运行 `MeloLyrics-1.1.1-x64-Setup.exe`。
+1. 运行 `MeloLyrics-1.1.2-x64-Setup.exe`。
 2. 选择安装目录。有其他磁盘时默认装在非系统盘，只有一块盘时默认 `%LOCALAPPDATA%\MeloLyrics-Windows`。选非空目录时会自动建 `MeloLyrics-Windows` 子目录。
 3. 安装完成后，MeloLyrics 在托盘后台运行。打开网易云，播放一首歌并展开歌词页。
 
@@ -132,7 +133,7 @@ macOS 发布包附有同名 `.sha256` 校验文件，Windows 的两个文件的�
 
 ### 免安装版
 
-把 `MeloLyrics-1.1.1-x64-Portable.zip` **完整解压**到一个可写的专用文件夹，双击 `MeloLyrics.exe`。免安装版不会写入开机启动项。
+把 `MeloLyrics-1.1.2-x64-Portable.zip` **完整解压**到一个可写的专用文件夹，双击 `MeloLyrics.exe`。免安装版不会写入开机启动项。
 
 ### 「Windows 已保护你的电脑」
 

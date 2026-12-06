@@ -30,7 +30,7 @@ body:
     attributes:
       label: MeloLyrics 版本
       description: 播放页「更多」菜单底部显示当前版本。
-      placeholder: 1.1.0
+      placeholder: 1.1.2
     validations:
       required: true
   - type: input

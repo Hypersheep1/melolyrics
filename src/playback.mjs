@@ -3,7 +3,7 @@
  * [OUTPUT]: 菜单连接就绪时重置未完成的请求。 导出 installPlayback。封面响应切歌和暂停。播放栏随歌曲页的当前分页层移动，星标和音量与网易云同步。巡检回读宿主音量并补回缺失的模式按钮。
  *           窗口按钮对齐 macOS 26 位置。右下翻译键读写网易云歌词翻译设置。视图键以 playback-queue.mjs 的请求状态为准，切换歌词、队列与居中封面。
  *           左栏平移由页面根节点的 --hl-shift 驱动。进度条跟随原生输入并向歌词提供平滑时钟。卸下时仅保留轨道外观。
- *           原版恢复宿主标签属性与队列按钮位移。顶部沿用网易云标签。网页绘制玻璃与选中条，系统菜单按请求返回。顶部标签和右上角模式键在指针靠近时显示。
+ *           原版恢复宿主标签属性与队列按钮位移。顶部沿用网易云标签。网页绘制玻璃与选中条，系统菜单按请求返回。顶部标签在指针靠近时显示。
  *           定制播放页每次宿主闲置隐藏只请求恢复一次。同一 store 的订阅共用此上限。
  * [POS]: page-source.mjs 装配进页面源码，attach-player 注入。再次接管时仅更新相同控件结构的样式。
  *           Windows 按钮图标随原生播放状态更新。
@@ -498,7 +498,7 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
   }
 
   // ============ 靠近显示 ============
-  // 顶部标签与右上角模式键平时透明。指针进入控件外扩 12 点的范围才显示，移出外扩 32 点的范围才隐藏。
+  // 顶部标签平时透明。指针进入控件外扩 12 点的范围才显示，移出外扩 32 点的范围才隐藏。
   // 两道边界之间保持原状态：指针沿边缘移动时不闪烁，伸进顶行的歌词也碰不到显示范围。
   const nearEnter=12,nearLeave=32;
   function bindReveal(page,targets) {
@@ -622,13 +622,10 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
         for (const element of mounts.keys()) if(element.isConnected) mount(element);
       };
       state = {art,select,page,artwork:createArtwork(art,layout,page,host)};
-      // 标签只在歌词视图且歌曲页完全展开时参与。右上角模式键由网易云重建时按需重新查找。
-      let modeEntry;
+      // 标签只在歌词视图且歌曲页完全展开时参与。
       state.reveal=bindReveal(page,()=>{
-        if(!page.dataset.hlPlayer) return [];
-        if(!modeEntry?.isConnected) modeEntry=page.querySelector('.page-header .right.draggable');
-        const tabsShown=page.dataset.hlView==='lyrics' && page.hasAttribute('data-hl-covered') && page.dataset.hlScene!=='comment';
-        return [tabsShown && state.tabs,modeEntry].filter(Boolean);
+        const tabsShown=page.dataset.hlPlayer && page.dataset.hlView==='lyrics' && page.hasAttribute('data-hl-covered') && page.dataset.hlScene!=='comment';
+        return tabsShown && state.tabs ? [state.tabs] : [];
       });
       mounts.set(layout,state);
     }
@@ -641,20 +638,6 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
     }
     mountControls(layout,state);
     mountViews(layout,state);
-    if(host.windows) {
-      const right=page.querySelector('.page-header .right.draggable');
-      if(state.rightBar!==right) {
-        state.rightObserver?.disconnect();
-        state.rightBar?.removeAttribute('data-hl-expanded');
-        state.rightBar=right;
-        if(right) {
-          const syncExpanded=()=>right.toggleAttribute('data-hl-expanded',Boolean(right.querySelector('[aria-expanded="true"]')));
-          state.rightObserver=new MutationObserver(syncExpanded);
-          state.rightObserver.observe(right,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-expanded']});
-          syncExpanded();
-        }
-      }
-    }
   }
   function unmount(layout,item) {
     item.unsubscribe?.();
@@ -665,8 +648,6 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
     item.railKeeper?.dispose();
     item.likeObserver?.disconnect();
     item.iconObserver?.disconnect();
-    item.rightObserver?.disconnect();
-    item.rightBar?.removeAttribute('data-hl-expanded');
     item.artwork.clear();
     for(const node of [item.art,item.select,item.actions,item.volume?.group,item.views?.group]) node?.remove();
     item.modeButtons?.forEach(button=>button.remove());

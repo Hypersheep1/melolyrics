@@ -12,7 +12,7 @@ import { installResizeGuard } from '../src/resize-guard.mjs';
 import { installUpdateNotice } from '../src/update-notice.mjs';
 import { installClientTheme } from './client-theme.mjs';
 
-const VERSION = '1.1.1';
+const VERSION = '1.1.2';
 
 export async function buildPageBundle(version = VERSION) {
   const [iconsCss, radiusCss, clientCss] = await Promise.all(['icons.css', 'radius.css', 'client.css'].map(name =>

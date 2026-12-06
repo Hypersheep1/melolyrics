@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   [INPUT]: 播放页渲染器、封面工厂、播放页样式和网易云播放设置接口。
-  [OUTPUT]: 验证进度与歌词定位、翻译与侧栏切换。核对宿主接受或静默拒绝音量后的显示，以及随机与循环键单独移除后的恢复。慢挂载时核对最后一次关闭意图与其他侧栏的原宽度。核对队列上缘与宿主标题栏限制拖窗孔。缺失或失败时清除控件封面，忽略迟到的旧高清请求。验证临时与持续失败下的有限高清重试。系统菜单断线后可再次打开。顶部标签和右上角模式键只在指针靠近时显示。验证同页换父层时页脚重新跟随且保留进度时钟。空图集保留原生图标和自定义键的可见标记。
+  [OUTPUT]: 验证进度与歌词定位、翻译与侧栏切换。核对宿主接受或静默拒绝音量后的显示，以及随机与循环键单独移除后的恢复。慢挂载时核对最后一次关闭意图与其他侧栏的原宽度。核对队列上缘与宿主标题栏限制拖窗孔。缺失或失败时清除控件封面，忽略迟到的旧高清请求。验证临时与持续失败下的有限高清重试。系统菜单断线后可再次打开。顶部标签只在指针靠近时显示，网易云的播放器模式键与 mini 键隐藏。验证同页换父层时页脚重新跟随且保留进度时钟。空图集保留原生图标和自定义键的可见标记。
             「更多」菜单末尾的版本行随更新状态改变标题和可点状态，点按请求立即检查。
   [POS]: 浏览器加载生产控件。测试页面只提供播放器状态与侧栏。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,7 +11,7 @@
 <title>播放页控件回归</title>
 <style>body{margin:0}.page-header{position:absolute;z-index:1;inset:0 0 auto;height:72px;pointer-events:auto}#result{position:fixed;bottom:0;pointer-events:none;margin:0}.page-header .right{position:absolute;right:40px;top:33px;width:140px;height:34px}</style>
 <pre id="result">正在验证播放控件…</pre>
-<main class="VinylPageContainer_test"><div class="page-header draggable"><div class="right draggable"><button aria-expanded="false">默认模式</button></div></div>
+<main class="VinylPageContainer_test"><div class="page-header draggable"><div class="right draggable"><button data-testid="tid_displaymode_entry_btn" aria-expanded="false">播放器模式</button><div class="vertical-line"></div><div class="WindowOpBar"><span role="img" aria-label="mini">mini</span><button class="host-close">关闭</button></div></div></div>
   <div><div class="VinylPageLayoutContainer_test"><div class="display">
     <div class="TrackTitleContainer_test"><div class="title">菜单重连测试</div></div>
     <div class="TrackDisplayContainer_test"><ul class="tab-group"><li class="tab active">歌词</li><li class="tab">百科</li><li class="tab">相似推荐</li></ul><div class="area"></div></div>
@@ -328,32 +328,27 @@ async function verify() {
   window.__hlMenuReady(false);
   select.value = oldMode; select.onchange();
   await paint();
-  // 指针靠近标签或右上角模式键才显示。进入与离开各用一道边界，伸进顶行的歌词不触发。
-  const modeEntry = query('.page-header .right');
+  // 网易云的播放器模式键、分隔线与 mini 键在定制布局中隐藏，右上角的其他宿主控件保留。
+  const hidden = selector => getComputedStyle(query('.page-header .right '+selector)).display === 'none';
+  check(hidden('[data-testid="tid_displaymode_entry_btn"]') && hidden('.vertical-line') && hidden('[aria-label="mini"]'), '定制布局仍显示网易云的播放器模式键或 mini 键');
+  check(!hidden('.host-close'), '隐藏模式键时连带隐藏了右上角的其他宿主控件');
+  // 指针靠近标签才显示。进入与离开各用一道边界，伸进顶行的歌词不触发。
   const move = (x,y) => page.dispatchEvent(new PointerEvent('pointermove',{clientX:x,clientY:y,pointerType:'mouse',bubbles:true}));
   const near = element => element.hasAttribute('data-hl-near');
   for (let i=0; i<20 && !page.hasAttribute('data-hl-covered'); i++) await paint();
-  const zone = group.getBoundingClientRect(), entry = modeEntry.getBoundingClientRect();
-  const across = zone.left+zone.width/2, level = entry.top+entry.height/2;
+  const zone = group.getBoundingClientRect();
+  const across = zone.left+zone.width/2;
   move(across, zone.bottom+20);
   check(!near(group), '标签下方 20 点的歌词触发了标签');
   move(across, zone.bottom+8);
-  check(near(group) && !near(modeEntry), '靠近标签没有显示，或连带显示了右上角模式键');
+  check(near(group), '靠近标签没有显示');
   move(across, zone.bottom+24);
   check(near(group), '标签在离开边界之前提前隐藏');
   move(across, zone.bottom+40);
   check(!near(group), '远离标签后仍然显示');
-  move(entry.left-8, level);
-  check(near(modeEntry) && !near(group), '靠近右上角模式键没有显示');
-  move(entry.left-28, level);
-  check(near(modeEntry), '模式键在离开边界之前提前隐藏');
-  await wait(320);
-  check(getComputedStyle(modeEntry).opacity === '1', '靠近后模式键仍不可见');
-  move(entry.left-60, level);
-  check(!near(modeEntry), '远离模式键后仍然显示');
-  move(entry.left-8, level);
+  move(across, zone.bottom+8);
   page.dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}));
-  check(!near(group) && !near(modeEntry), '指针离开窗口后控件仍然显示');
+  check(!near(group), '指针离开窗口后标签仍然显示');
   // 在同一帧的 ResizeObserver 通知中检查拖动。两帧之间系统可能已经判定停稳。
   let measures=0;
   const box=group.getBoundingClientRect.bind(group);
