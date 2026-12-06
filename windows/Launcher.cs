@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 命令行启动模式、SharedAssets 字体解包结果、PlayerDiscovery 网易云探测与 PlayerCorners 圆角钩子。
- * [OUTPUT]: Launcher 托盘程序常驻监听网易云，按需以本机调试端口重开并经 NativeWorker 接入；全局捕获 UI/域/任务未处理异常写入日志避免托盘闪退。
- * [POS]: Windows x64 主入口（MeloLyrics.exe）；进程与端口探测已拆至 PlayerDiscovery.cs。
+ * [INPUT]: 命令行启动模式、SharedAssets 字体解包结果、PlayerDiscovery 网易云探测、PlayerCorners 圆角钩子与 WindowsUpdater 自动更新器。
+ * [OUTPUT]: Launcher 托盘程序常驻监听网易云，按需以本机调试端口重开并经 NativeWorker 接入；每次网易云启动与后台每 6 小时自动检测更新并在空闲时静默升级；全局捕获 UI/域/任务未处理异常写入日志。
+ * [POS]: Windows x64 主入口（MeloLyrics.exe）；进程与端口探测已拆至 PlayerDiscovery.cs，自动更新已拆至 WindowsUpdater.cs。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 using System;
@@ -44,6 +44,11 @@ static class Launcher
         if (SynchronizationContext.Current == null)
             SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
 
+        if (args.Length == 2 && args[0] == "--apply-portable")
+        {
+            try { return WindowsUpdater.ApplyPortableUpdate(args[1]); }
+            catch (Exception error) { LogUnhandledException("便携版自动升级失败", error); return 1; }
+        }
         if (args.Length > 1) return 2;
         string mode = args.FirstOrDefault() ?? "";
         if (mode == "--exit") { Signal(ExitEvent); return 0; }
@@ -70,7 +75,7 @@ static class Launcher
             try
             {
                 string root = AppDomain.CurrentDomain.BaseDirectory;
-                EnsureAssetsWithProgress(root);
+                SharedAssets.EnsureWithProgress(root, LoadAppIcon(), mode == "--watch-current");
                 var locations = ShortcutIntegration.Locations.Current();
                 ShortcutIntegration.MigrateLegacy(locations);
                 TrimWorkingSet();
@@ -106,55 +111,6 @@ static class Launcher
                 DateTime.Now.ToString("s") + " " + line + Environment.NewLine, new UTF8Encoding(false));
         }
         catch { }
-    }
-
-    static void EnsureAssetsWithProgress(string root)
-    {
-        if (!SharedAssets.NeedsUnpack(root))
-        {
-            SharedAssets.Ensure(root);
-            return;
-        }
-        Exception failure = null;
-        using (var form = new Form {
-            Text = "MeloLyrics Windows",
-            ClientSize = new Size(360, 108),
-            FormBorderStyle = FormBorderStyle.FixedDialog,
-            MaximizeBox = false,
-            MinimizeBox = false,
-            ControlBox = false,
-            StartPosition = FormStartPosition.CenterScreen,
-            AutoScaleMode = AutoScaleMode.Dpi,
-            Icon = LoadAppIcon()
-        })
-        {
-            var label = new Label {
-                Text = "正在首次展开并校验外部字体，请稍候…",
-                Location = new Point(20, 22),
-                AutoSize = true
-            };
-            var bar = new ProgressBar {
-                Style = ProgressBarStyle.Marquee,
-                MarqueeAnimationSpeed = 28,
-                Location = new Point(20, 56),
-                Size = new Size(320, 20)
-            };
-            form.Controls.AddRange(new Control[] { label, bar });
-            form.Shown += (s, e) => {
-                var thread = new Thread(() => {
-                    try { SharedAssets.Ensure(root); }
-                    catch (Exception ex) { failure = ex; }
-                    finally
-                    {
-                        try { form.BeginInvoke(new Action(() => form.Close())); }
-                        catch (InvalidOperationException) { }
-                    }
-                }) { IsBackground = true };
-                thread.Start();
-            };
-            form.ShowDialog();
-        }
-        if (failure != null) throw failure;
     }
 
     internal static Icon LoadAppIcon()
@@ -210,6 +166,8 @@ static class Launcher
         readonly string root = AppDomain.CurrentDomain.BaseDirectory;
         readonly string logPath;
         readonly PlayerCorners corners;
+        readonly WindowsUpdater updater;
+        readonly SynchronizationContext uiSync = SynchronizationContext.Current;
         string player;
         readonly EventWaitHandle restorePage = new EventWaitHandle(false, EventResetMode.AutoReset, RestorePageEvent);
         bool restoreOnExit;
@@ -222,6 +180,8 @@ static class Launcher
         readonly ToolStripMenuItem statusItem;
         readonly ToolStripMenuItem reconnectItem;
         readonly ToolStripMenuItem startupItem;
+        readonly ToolStripMenuItem updateItem;
+        readonly ToolStripMenuItem autoUpdateItem;
         readonly StreamWriter log;
         readonly object logGate = new object();
         readonly DateTime watchStarted = DateTime.UtcNow;
@@ -255,6 +215,14 @@ static class Launcher
             statusItem = new ToolStripMenuItem(FormatStatus("等待网易云启动")) { Enabled = false };
             reconnectItem = new ToolStripMenuItem("重开网易云以接入", null, (s, e) => SafeReconnect()) { Visible = false };
             startupItem = new ToolStripMenuItem("登录 Windows 后自动启动监听", null, (s, e) => ToggleStartup());
+            updater = new WindowsUpdater(root, ResourceArchive.Version, WriteLog);
+            updateItem = new ToolStripMenuItem("检查更新", null, (s, e) => updater.RequestCheckAsync(true, "托盘手动检查"));
+            autoUpdateItem = new ToolStripMenuItem("自动检查并安装更新", null, (s, e) => ToggleAutoUpdate()) { Visible = updater.CanCheck };
+            updater.StatusChanged += OnUpdateStatusChanged;
+            updater.Prepare();
+            RefreshUpdateMenuItem(updater.Status);
+            WriteLog("自动更新模式：" + (updater.Mode == UpdateMode.Installed ? "安装版" : updater.Mode == UpdateMode.Portable ? "便携版" : "未启用") +
+                (updater.CanCheck ? "（自动检测：" + (updater.AutomaticUpdates ? "开启" : "关闭") + "）" : "") + "。");
 
             menu = new ContextMenuStrip();
             menu.Items.Add(statusItem);
@@ -262,6 +230,8 @@ static class Launcher
             menu.Items.Add(reconnectItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(startupItem);
+            menu.Items.Add(updateItem);
+            menu.Items.Add(autoUpdateItem);
             menu.Items.Add("查看日志", null, (s, e) => OpenPath(logPath));
             menu.Items.Add("打开程序目录", null, (s, e) => OpenPath(root));
             menu.Items.Add(new ToolStripSeparator());
@@ -269,6 +239,12 @@ static class Launcher
             menu.Opening += (s, e) => {
                 try { startupItem.Checked = ShortcutIntegration.IsStartupEnabled(ShortcutIntegration.Locations.Current(), SelfPath()); }
                 catch (Exception ex) { WriteLog("读取开机自启状态失败：" + ex.Message); }
+                try
+                {
+                    if (updater.CanCheck) autoUpdateItem.Checked = updater.AutomaticUpdates;
+                    RefreshUpdateMenuItem(updater.Status);
+                }
+                catch { }
             };
 
             ownedIcon = LoadAppIcon();
@@ -366,6 +342,40 @@ static class Launcher
             catch (Exception error) { Notify(error.Message); }
         }
 
+        void ToggleAutoUpdate()
+        {
+            try
+            {
+                bool next = !updater.AutomaticUpdates;
+                updater.AutomaticUpdates = next;
+                Notify(next ? "已开启自动检查并安装更新（网易云启动时及每 6 小时）。" : "已关闭自动更新，仍可随时手动检查。");
+            }
+            catch (Exception error) { Notify(error.Message); }
+        }
+
+        void OnUpdateStatusChanged(UpdateStatusSnapshot snapshot)
+        {
+            if (disposed || snapshot == null) return;
+            Action applyUi = () => {
+                if (disposed) return;
+                RefreshUpdateMenuItem(snapshot);
+                if (worker != null && worker.IsRunning)
+                    worker.BroadcastUpdateStatus(snapshot.ToPageJson());
+            };
+            if (uiSync != null && SynchronizationContext.Current != uiSync)
+                uiSync.Post(_ => { try { applyUi(); } catch { } }, null);
+            else
+                try { applyUi(); } catch { }
+        }
+
+        void RefreshUpdateMenuItem(UpdateStatusSnapshot snapshot)
+        {
+            if (snapshot == null) return;
+            updateItem.Text = snapshot.DescribeForTray();
+            bool busy = snapshot.State == "checking" || snapshot.State == "downloading" || snapshot.State == "ready";
+            updateItem.Enabled = snapshot.CanCheck && !busy;
+        }
+
         void SafeOpen()
         {
             try { OpenPlayer(); }
@@ -447,6 +457,12 @@ static class Launcher
             try
             {
                 if (activateRequest.WaitOne(0)) HandleActivate();
+                if (updater.IsApplying)
+                {
+                    statusItem.Text = FormatStatus("正在安装新版更新");
+                    SetInterval(250);
+                    return;
+                }
                 if (restarting != null)
                 {
                     SetInterval(100);
@@ -471,6 +487,7 @@ static class Launcher
                             statusItem.Text = FormatStatus("正在接入网易云");
                             SetInterval(500);
                         }
+                        updater.Tick(false);
                         return;
                     }
                     FinishWorker();
@@ -487,8 +504,11 @@ static class Launcher
                         consecutiveFailures = 0;
                         reconnectItem.Visible = false;
                         statusItem.Text = FormatStatus(elevated ? "网易云以管理员运行，请普通权限重开" : "等待网易云启动");
+                        updater.Tick(!elevated);
+                        if (updater.IsApplying) SetInterval(250);
                         return;
                     }
+                    updater.Tick(false);
                     int existingPort = PlayerDiscovery.FindExistingDebugPort(active, activePort);
                     if (existingPort > 0)
                     {
@@ -594,8 +614,7 @@ static class Launcher
         static void CloseWindow(Process process)
         {
             try { if (!PlayerDiscovery.TryGetHasExited(process)) process.CloseMainWindow(); }
-            catch (InvalidOperationException) { }
-            catch (System.ComponentModel.Win32Exception) { }
+            catch { }
         }
 
         void ContinueRestart()
@@ -677,7 +696,12 @@ static class Launcher
             activePort = port;
             userRequested = requested;
             lastCandidates = fresh ? "" : String.Join(",", existingPids);
-            worker = new NativeWorker(root, player, port, existingPids, WriteLog, (tl, tr, bl, br) => corners.SetCornerColors(tl, tr, bl, br));
+            worker = new NativeWorker(
+                root, player, port, existingPids, WriteLog,
+                (tl, tr, bl, br) => corners.SetCornerColors(tl, tr, bl, br),
+                () => updater.Status.ToPageJson(),
+                () => updater.RequestCheckAsync(true, "播放页手动检查"));
+            updater.OnPlayerLaunched();
             reconnectItem.Visible = false;
             statusItem.Text = FormatStatus("正在接入网易云");
             SetInterval(500);
@@ -717,6 +741,7 @@ static class Launcher
             if (disposing && !disposed)
             {
                 activeCrashLog = null;
+                updater.StatusChanged -= OnUpdateStatusChanged;
                 this.corners.AttachLogger(null);
                 SystemEvents.SessionEnding -= OnSessionEnding;
                 timer.Dispose();
@@ -744,13 +769,8 @@ static class Launcher
 
     static int Fail(string message)
     {
-        try
-        {
-            File.AppendAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "MeloLyrics.log"),
-                DateTime.Now.ToString("s") + " " + message + Environment.NewLine, new UTF8Encoding(false));
-        }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        try { File.AppendAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "MeloLyrics.log"), DateTime.Now.ToString("s") + " " + message + Environment.NewLine, new UTF8Encoding(false)); }
+        catch { }
         MessageBox.Show(message, "MeloLyrics Windows", MessageBoxButtons.OK, MessageBoxIcon.Information);
         return 1;
     }

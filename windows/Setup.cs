@@ -1,4 +1,9 @@
-// Per-user, offline installer. /verify extracts the same payload to a new isolated test directory.
+/**
+ * [INPUT]: 内嵌资源 payload.zip、当前用户卸载注册表与命令行模式（交互安装、/upgrade 静默升级、/verify 隔离校验）。
+ * [OUTPUT]: Setup 执行按目录安全校验的离线安装与静默升级，升级时保留开机自启设置与用户自备字体，并写入卸载项与开始菜单入口。
+ * [POS]: Windows x64 安装程序入口（MeloLyrics-x64-Setup.exe），亦由 WindowsUpdater 静默调用完成自动更新。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -39,9 +44,11 @@ static class Setup
             {
                 if (String.IsNullOrEmpty(previous) || !File.Exists(Path.Combine(previous, Marker))) return 2;
                 string root = ValidateDestination(previous);
+                var locations = ShortcutIntegration.Locations.Current();
+                bool keepStartup = ShortcutIntegration.IsStartupEnabled(locations, Path.Combine(root, "MeloLyrics.exe"));
                 string status;
                 bool startWatcher;
-                RunInstallation(root, previous, true, false, out status, out startWatcher);
+                RunInstallation(root, previous, keepStartup, false, out status, out startWatcher);
                 if (startWatcher) StartWatcherProcess(root, false);
                 return 0;
             }
@@ -298,11 +305,18 @@ static class Setup
                 foreach (var font in ResourceArchive.FontNames)
                     if (!File.Exists(Path.Combine(staging, font))) throw new IOException("外部字体包不完整：" + font);
             }
-            if (hadExisting) Directory.Move(root, backup);
+            if (hadExisting)
+            {
+                CopyUserFonts(root, staging);
+                MoveDirectoryWithRetry(root, backup);
+            }
             try { Directory.Move(staging, root); }
             catch
             {
-                if (hadExisting) Directory.Move(backup, root);
+                if (hadExisting)
+                {
+                    try { Directory.Move(backup, root); } catch { }
+                }
                 throw;
             }
             if (hadExisting)
@@ -317,6 +331,37 @@ static class Setup
             try { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    static void CopyUserFonts(string previousRoot, string stagingRoot)
+    {
+        try
+        {
+            string prevFonts = Path.Combine(previousRoot, "windows", "fonts");
+            if (!Directory.Exists(prevFonts)) return;
+            string destFonts = Path.Combine(stagingRoot, "windows", "fonts");
+            Directory.CreateDirectory(destFonts);
+            foreach (string file in Directory.GetFiles(prevFonts))
+            {
+                string ext = Path.GetExtension(file);
+                if (!String.Equals(ext, ".ttf", StringComparison.OrdinalIgnoreCase) &&
+                    !String.Equals(ext, ".otf", StringComparison.OrdinalIgnoreCase) &&
+                    !String.Equals(ext, ".ttc", StringComparison.OrdinalIgnoreCase)) continue;
+                string dest = Path.Combine(destFonts, Path.GetFileName(file));
+                if (!File.Exists(dest)) File.Copy(file, dest, false);
+            }
+        }
+        catch { }
+    }
+
+    static void MoveDirectoryWithRetry(string source, string dest)
+    {
+        for (int attempt = 0; attempt < 20; attempt++)
+        {
+            try { Directory.Move(source, dest); return; }
+            catch (IOException) { if (attempt == 19) throw; Thread.Sleep(150); }
+            catch (UnauthorizedAccessException) { if (attempt == 19) throw; Thread.Sleep(150); }
         }
     }
 

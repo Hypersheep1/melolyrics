@@ -1,12 +1,17 @@
+/**
+ * [INPUT]: 构建期生成的 ResourceArchive.cs 字体哈希与程序目录下的 fonts.zip。
+ * [OUTPUT]: SharedAssets 使用 .NET 内置解压按哈希校验并展开可选开源字体包，支持静默或带进度窗首次展开。
+ * [POS]: 由 Launcher 与 Setup 共同调用的字体校验展开模块。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 using System;
+using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Threading;
+using System.Windows.Forms;
 
-// Unpacks the optional independent external font aggregate ZIP archive
-// using built-in .NET compression (zero tar.exe/xz/Node dependency; works on Windows 10 & 11).
-// Build-time hashes live in generated ResourceArchive.cs; no proprietary font
-// metadata is hardcoded in GPL source.
 static class SharedAssets
 {
     public static bool NeedsUnpack(string root)
@@ -14,6 +19,55 @@ static class SharedAssets
         if (String.IsNullOrEmpty(root)) return false;
         return !String.IsNullOrEmpty(ResourceArchive.FontsArchiveSha256) &&
             File.Exists(Path.Combine(root, ResourceArchive.FontsArchive));
+    }
+
+    public static void EnsureWithProgress(string root, Icon appIcon, bool silent = false)
+    {
+        if (silent || !NeedsUnpack(root))
+        {
+            Ensure(root);
+            return;
+        }
+        Exception failure = null;
+        using (var form = new Form {
+            Text = "MeloLyrics Windows",
+            ClientSize = new Size(360, 108),
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            ControlBox = false,
+            StartPosition = FormStartPosition.CenterScreen,
+            AutoScaleMode = AutoScaleMode.Dpi,
+            Icon = appIcon
+        })
+        {
+            var label = new Label {
+                Text = "正在首次展开并校验外部字体，请稍候…",
+                Location = new Point(20, 22),
+                AutoSize = true
+            };
+            var bar = new ProgressBar {
+                Style = ProgressBarStyle.Marquee,
+                MarqueeAnimationSpeed = 28,
+                Location = new Point(20, 56),
+                Size = new Size(320, 20)
+            };
+            form.Controls.AddRange(new Control[] { label, bar });
+            form.Shown += (s, e) => {
+                var thread = new Thread(() => {
+                    try { Ensure(root); }
+                    catch (Exception ex) { failure = ex; }
+                    finally
+                    {
+                        try { form.BeginInvoke(new Action(() => form.Close())); }
+                        catch (InvalidOperationException) { }
+                    }
+                }) { IsBackground = true };
+                thread.Start();
+            };
+            form.ShowDialog();
+        }
+        if (failure != null) throw failure;
     }
 
     static bool Matches(string file, string digest)

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 网易云本机调试端口（127.0.0.1）、windows/page-bundle.js 注入模板与 LoopbackFontServer 字体列表。
- * [OUTPUT]: CdpPageSession 经 ClientWebSocket 注入页面并记录模块失败与渲染进程崩溃（Inspector.targetCrashed）；NativeWorker 管理会话生命周期与网易云异常退出码诊断。
+ * [INPUT]: 网易云本机调试端口（127.0.0.1）、windows/page-bundle.js 注入模板、LoopbackFontServer 字体列表与 WindowsUpdater 状态回调。
+ * [OUTPUT]: CdpPageSession 经 ClientWebSocket 注入页面、桥接 hlUpdateRequest 与 window.__hlUpdate 版本状态，并记录模块失败与渲染进程崩溃（Inspector.targetCrashed）；NativeWorker 管理会话生命周期与网易云异常退出码诊断。
  * [POS]: 进程内零 Node CDP 桥接层，由 Launcher.PlayerTray 调度；字体与圆角色彩服务已拆至 LoopbackFontServer.cs。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -32,22 +32,24 @@ sealed class CdpPageSession : IDisposable
         new ConcurrentDictionary<int, TaskCompletionSource<Dictionary<string, object>>>();
     readonly CancellationTokenSource cts = new CancellationTokenSource();
     readonly Action<string> log;
+    readonly Action<CdpPageSession, string> onUpdateRequest;
     int serial;
     string registrationId;
     volatile bool disposed;
 
     public bool IsOpen { get { return !disposed && socket.State == WebSocketState.Open; } }
 
-    CdpPageSession(Action<string> log)
+    CdpPageSession(Action<string> log, Action<CdpPageSession, string> onUpdateRequest)
     {
         this.log = log;
+        this.onUpdateRequest = onUpdateRequest;
         socket.Options.Proxy = null;
         socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(30);
     }
 
-    public static async Task<CdpPageSession> AttachAsync(Uri wsUri, string pageSource, Action<string> log, CancellationToken ct)
+    public static async Task<CdpPageSession> AttachAsync(Uri wsUri, string pageSource, Action<string> log, CancellationToken ct, Action<CdpPageSession, string> onUpdateRequest = null, string initialUpdateJson = null)
     {
-        var session = new CdpPageSession(log);
+        var session = new CdpPageSession(log, onUpdateRequest);
         bool canRetry = true;
         try
         {
@@ -65,6 +67,7 @@ sealed class CdpPageSession : IDisposable
             try { await session.SendAsync("Inspector.enable", new Dictionary<string, object>(), false, ct).ConfigureAwait(false); }
             catch { }
             await session.SendAsync("Runtime.addBinding", new Dictionary<string, object> { { "name", "hlModuleFailed" } }, canRetry, ct).ConfigureAwait(false);
+            await session.SendAsync("Runtime.addBinding", new Dictionary<string, object> { { "name", "hlUpdateRequest" } }, canRetry, ct).ConfigureAwait(false);
 
             canRetry = false;
             var reg = await session.SendAsync("Page.addScriptToEvaluateOnNewDocument",
@@ -78,6 +81,8 @@ sealed class CdpPageSession : IDisposable
             object exDetails;
             if (eval != null && eval.TryGetValue("exceptionDetails", out exDetails) && exDetails != null)
                 throw new Exception("页面脚本无法解析：" + FormatExceptionDetails(exDetails));
+            if (!String.IsNullOrEmpty(initialUpdateJson))
+                session.PushUpdateStatus(initialUpdateJson);
             return session;
         }
         catch
@@ -85,6 +90,21 @@ sealed class CdpPageSession : IDisposable
             session.Dispose();
             throw;
         }
+    }
+
+    public void PushUpdateStatus(string statusJson)
+    {
+        if (!IsOpen || String.IsNullOrEmpty(statusJson)) return;
+        string expr = "window.__hlUpdate&&window.__hlUpdate(" + statusJson + ")";
+        Task.Run(async () => {
+            try
+            {
+                if (!IsOpen) return;
+                await SendAsync("Runtime.evaluate",
+                    new Dictionary<string, object> { { "expression", expr } }, false, cts.Token).ConfigureAwait(false);
+            }
+            catch { }
+        });
     }
 
     static string FormatExceptionDetails(object detailsObj)
@@ -202,12 +222,24 @@ sealed class CdpPageSession : IDisposable
                         object paramsObj;
                         var p = msg.TryGetValue("params", out paramsObj) ? paramsObj as Dictionary<string, object> : null;
                         object nameObj, payloadObj;
-                        if (p != null && p.TryGetValue("name", out nameObj) && String.Equals(nameObj as string, "hlModuleFailed", StringComparison.Ordinal) &&
+                        if (p != null && p.TryGetValue("name", out nameObj) &&
                             p.TryGetValue("payload", out payloadObj) && payloadObj != null)
                         {
-                            string text = payloadObj.ToString().Replace('\r', ' ').Replace('\n', ' ');
-                            if (text.Length > 540) text = text.Substring(0, 540);
-                            log(text);
+                            string bindingName = nameObj as string;
+                            if (String.Equals(bindingName, "hlModuleFailed", StringComparison.Ordinal))
+                            {
+                                string text = payloadObj.ToString().Replace('\r', ' ').Replace('\n', ' ');
+                                if (text.Length > 540) text = text.Substring(0, 540);
+                                log(text);
+                            }
+                            else if (String.Equals(bindingName, "hlUpdateRequest", StringComparison.Ordinal) && onUpdateRequest != null)
+                            {
+                                string payloadText = payloadObj.ToString();
+                                var unused = Task.Run(() => {
+                                    try { onUpdateRequest(this, payloadText); }
+                                    catch { }
+                                });
+                            }
                         }
                         continue;
                     }
@@ -279,6 +311,8 @@ sealed class NativeWorker : IDisposable
     readonly int[] existingPids;
     readonly Action<string> log;
     readonly Action<Color, Color, Color, Color> onCorners;
+    readonly Func<string> getUpdateStatusJson;
+    readonly Action onUpdateCheckRequested;
     readonly CancellationTokenSource cts = new CancellationTokenSource();
     readonly object sessionGate = new object();
     readonly Dictionary<string, CdpPageSession> sessions = new Dictionary<string, CdpPageSession>(StringComparer.Ordinal);
@@ -301,7 +335,7 @@ sealed class NativeWorker : IDisposable
     public int PlayerPid { get { return targetPid; } }
     public int Port { get { return port; } }
 
-    public NativeWorker(string root, string exePath, int port, int[] existingPids, Action<string> log, Action<Color, Color, Color, Color> onCorners = null)
+    public NativeWorker(string root, string exePath, int port, int[] existingPids, Action<string> log, Action<Color, Color, Color, Color> onCorners = null, Func<string> getUpdateStatusJson = null, Action onUpdateCheckRequested = null)
     {
         this.root = root;
         this.exePath = exePath;
@@ -309,7 +343,32 @@ sealed class NativeWorker : IDisposable
         this.existingPids = existingPids ?? new int[0];
         this.log = log;
         this.onCorners = onCorners;
+        this.getUpdateStatusJson = getUpdateStatusJson;
+        this.onUpdateCheckRequested = onUpdateCheckRequested;
         runTask = Task.Run(() => RunAsync(cts.Token));
+    }
+
+    public void BroadcastUpdateStatus(string statusJson)
+    {
+        if (String.IsNullOrEmpty(statusJson)) return;
+        CdpPageSession[] openSessions;
+        lock (sessionGate) { openSessions = sessions.Values.ToArray(); }
+        foreach (var s in openSessions)
+        {
+            if (s.IsOpen) s.PushUpdateStatus(statusJson);
+        }
+    }
+
+    void HandleUpdateRequest(CdpPageSession session, string payload)
+    {
+        if (String.Equals(payload, "check", StringComparison.Ordinal))
+        {
+            if (onUpdateCheckRequested != null) onUpdateCheckRequested();
+        }
+        else if (String.Equals(payload, "hello", StringComparison.Ordinal))
+        {
+            if (getUpdateStatusJson != null) session.PushUpdateStatus(getUpdateStatusJson());
+        }
     }
 
     static string LoadTemplate(string root)
@@ -488,7 +547,8 @@ sealed class NativeWorker : IDisposable
                                 }
                                 try
                                 {
-                                    var session = await CdpPageSession.AttachAsync(wsUri, pageSource, log, ct).ConfigureAwait(false);
+                                    string initialStatus = getUpdateStatusJson != null ? getUpdateStatusJson() : null;
+                                    var session = await CdpPageSession.AttachAsync(wsUri, pageSource, log, ct, HandleUpdateRequest, initialStatus).ConfigureAwait(false);
                                     lock (sessionGate)
                                     {
                                         CdpPageSession old;

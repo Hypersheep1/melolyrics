@@ -121,6 +121,8 @@ $launchSources = @(
     (Join-Path $PSScriptRoot 'PlayerDiscovery.cs'),
     (Join-Path $PSScriptRoot 'NativeBridge.cs'),
     (Join-Path $PSScriptRoot 'LoopbackFontServer.cs'),
+    (Join-Path $PSScriptRoot 'ReleaseTransport.cs'),
+    (Join-Path $PSScriptRoot 'WindowsUpdater.cs'),
     (Join-Path $PSScriptRoot 'ShortcutIntegration.cs'),
     (Join-Path $PSScriptRoot 'SharedAssets.cs'),
     (Join-Path $PSScriptRoot 'PlayerCorners.cs'),
