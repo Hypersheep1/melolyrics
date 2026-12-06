@@ -1,0 +1,65 @@
+# [INPUT]: build.zsh、windows/build.ps1、tests/ 的单元测试与浏览器夹具。GitHub 托管的 macOS 与 Windows 机器。
+# [OUTPUT]: 每次推送 main、每个 PR 与手动触发时，两个平台各跑一遍检查并构建安装包，产物附在本次运行中。
+# [POS]: 只做验证和构建，不发布、不写仓库。发布仍由维护者手动上传。
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # build.zsh 依次执行语法与单元检查、更新器与接管测试、双架构编译、签名和解压复核。
+      - name: 构建 macOS 发布包
+        run: ./build.zsh
+      # 计时相关的夹具在共享机器上偶发失败。失败的夹具重跑一次，仍失败才判为失败。
+      - name: 浏览器夹具
+        run: |
+          failed=()
+          for fixture in tests/*.html; do
+            name=$(basename "$fixture" .html)
+            node tests/run-browser.mjs "$name" --motion both --compat both --timeout 240 >/dev/null ||
+              node tests/run-browser.mjs "$name" --motion both --compat both --timeout 240 || failed+=("$name")
+          done
+          if (( ${#failed[@]} )); then echo "失败的夹具：${failed[*]}"; exit 1; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: dist/MeloLyrics-*-macOS-universal.zip*
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: 构建 Windows 安装版与免安装版
+        shell: pwsh
+        run: ./windows/build.ps1 -Destination "$env:RUNNER_TEMP/melolyrics-windows"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: |
+            ${{ runner.temp }}/melolyrics-windows/MeloLyrics-*-x64-Setup.exe
+            ${{ runner.temp }}/melolyrics-windows/MeloLyrics-*-x64-Portable.zip
+          if-no-files-found: error

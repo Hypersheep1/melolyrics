@@ -207,7 +207,11 @@ for(const persistent of [false,true]) {
     win.hlModuleFailed=message=>reports.push(message);
     remaining=persistent?Infinity:1;
     if(persistent) await new Promise(resolve=>win.setTimeout(resolve,650));
-    else await update();
+    else {
+      // 出错帧之后的下一帧才重试。无界面 Chrome 一帧可达 70 毫秒，按条件等到恢复，上限 600 毫秒。
+      const end=win.performance.now()+600;
+      do {await update();} while(paints===initial && win.performance.now()<end);
+    }
     const paused=paints===initial, blocked=persistent && paused;
     if(persistent) {
       remaining=0;

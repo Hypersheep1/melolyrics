@@ -33,7 +33,8 @@ const page=query('main');
 const paint=()=>new Promise(requestAnimationFrame);
 const check=(ok,message)=>{if(!ok) throw Error(message);};
 const cases={};
-let opens=0,closes=0,delay=220,variant='normal',wrapper,panel;
+// 内容至少在外壳挂载 delay 毫秒后到达，并且要等 record 实际采到 3 帧空壳，最多再等 5 秒。帧率低的机器上结果不变。
+let opens=0,closes=0,delay=220,variant='normal',wrapper,panel,shellSeen=0;
 function sheet(label) {
   const shell=document.createElement('div');
   shell.className='SideSheetWrapper_fixture';
@@ -45,6 +46,7 @@ function sheet(label) {
 }
 // replaced：首个空壳 40 毫秒后被新壳替换。placeholder：壳内先放无文字的加载占位。
 function mountShell() {
+  shellSeen=0;
   wrapper=sheet('');
   panel=wrapper.querySelector('.cmd-sidesheet-inner');
   if(variant==='placeholder') panel.querySelector('.cmd-sidesheet-body').innerHTML='<div class="cmd-loading"><i></i></div>';
@@ -54,7 +56,9 @@ function nativeOpen() {
   setTimeout(()=>{
     mountShell();
     if(variant==='replaced') setTimeout(()=>{wrapper.remove();mountShell();},40);
-    setTimeout(()=>{
+    const mounted=performance.now();
+    const deliver=()=>{
+      if(shellSeen<3 && performance.now()-mounted<5000) {setTimeout(deliver,16);return;}
       const target=wrapper;
       const content=document.createElement('div');
       content.id='page_pc_playlist';
@@ -66,7 +70,8 @@ function nativeOpen() {
       };
       content.__reactFiberTest={memoizedProps:{onCancel:close,onClose:close}};
       target.querySelector('.cmd-sidesheet-body').replaceChildren(content);
-    },delay);
+    };
+    setTimeout(deliver,delay);
   },18);
 }
 function sample() {
@@ -83,10 +88,12 @@ async function until(predicate,ms=1200) {
 }
 async function record(name) {
   const frames=[];
-  const deadline=performance.now()+delay+500;
+  const deadline=performance.now()+delay+5500;
   do {
     await paint();
-    frames.push(sample());
+    const frame=sample();
+    if(frame.phase==='shell') shellSeen++;
+    frames.push(frame);
   } while(!wrapper.querySelector('#page_pc_playlist') && performance.now()<deadline);
   check(wrapper.querySelector('#page_pc_playlist'),name+' 假宿主未挂载内容');
   const empty=frames.filter(frame=>frame.phase==='shell');

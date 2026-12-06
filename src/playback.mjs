@@ -1,7 +1,7 @@
 /**
- * [INPUT]: host.mjs 提供宿主适配表。playback-style.mjs 提供 CSS。封面工厂同步图片与动画。队列工厂开关原生播放列表并写入右栏几何。网易云播放详情提供封面、分页位移、原生喜欢按钮与队列按钮。播放器提供译文、翻译设置、音量与播放状态。
+ * [INPUT]: host.mjs 提供宿主适配表。playback-style.mjs 提供 CSS。封面工厂同步图片与动画。队列工厂开关原生播放列表并写入右栏几何。网易云播放详情提供封面、分页位移、原生喜欢按钮与队列按钮。播放器提供歌词状态、译文、翻译设置、音量与播放状态。
  * [OUTPUT]: 菜单连接就绪时重置未完成的请求。 导出 installPlayback。封面响应切歌和暂停。播放栏随歌曲页的当前分页层移动，星标和音量与网易云同步。巡检回读宿主音量并补回缺失的模式按钮。
- *           窗口按钮对齐 macOS 26 位置。右下翻译键读写网易云歌词翻译设置。视图键以 playback-queue.mjs 的请求状态为准，切换歌词、队列与居中封面。
+ *           窗口按钮对齐 macOS 位置并使用本机系统位图。右下翻译键读写网易云歌词翻译设置。视图键以 playback-queue.mjs 的请求状态为准，切换歌词、队列与居中封面。纯音乐、暂无歌词与只有署名时停用歌词键并居中封面，不改写歌词偏好。
  *           左栏平移由页面根节点的 --hl-shift 驱动。进度条跟随原生输入并向歌词提供平滑时钟。卸下时仅保留轨道外观。
  *           原版恢复宿主标签属性与队列按钮位移。顶部沿用网易云标签。网页绘制玻璃与选中条，系统菜单按请求返回。顶部标签在指针靠近时显示。
  *           定制播放页每次宿主闲置隐藏只请求恢复一次。同一 store 的订阅共用此上限。
@@ -401,6 +401,7 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
       }
       const snapshot=store.getState(),playing=snapshot.playing;
       syncTranslation(state,snapshot);
+      if(state.views) syncLyricless(state,snapshot);
       const list=snapshot.playingList||{};
       const tips=[list.addTip,list.replaceTip,list.showRcmdMorePop].join();
       if(lastTips!==undefined && tips!==lastTips) {
@@ -448,20 +449,41 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
     button.setAttribute('aria-pressed',pressed);
     button.title=available ? (pressed==='true'?'隐藏歌词翻译':'显示歌词翻译') : '此歌曲暂无翻译';
   }
+  // 纯音乐、暂无歌词与只有署名的歌曲没有可看的歌词：歌词键停用，播放页直接居中封面。
+  // 网易云只在歌词恰为「纯音乐，请欣赏」且没有署名行时标记 pure，带作曲署名的纯音乐另按歌词行识别。
+  // 只有署名按白名单标签逐行核对，有一句真歌词就保留歌词视图。歌词载入期间沿用上一次的判断，切歌时不闪。
+  const pureNotice='纯音乐，请欣赏',creditLine=/^[^:：]{1,16}[:：]/;
+  function lyricless(snapshot) {
+    const lyric=snapshot?.[host.lyrics];
+    if(!lyric || lyric.isLoading) return undefined;
+    if(lyric.displayType==='pure' || lyric.displayType==='ask') return true;
+    const lines=(lyric.lyricLines||[]).map(line=>String(line?.lyric||'').trim()).filter(Boolean);
+    if(lines.length && lines.every(text=>host.creditLabel.test(text))) return true;
+    return lines.some(text=>text.includes(pureNotice)) && lines.every(text=>text.includes(pureNotice) || creditLine.test(text));
+  }
+  function syncLyricless(state,snapshot) {
+    const bare=lyricless(snapshot);
+    if(bare===undefined || bare===Boolean(state.lyricless)) return;
+    state.lyricless=bare;
+    refreshViews(state);
+  }
   function selectView(state,view) {
-    const {lyrics,queue}=state.views;
-    if(state.page.dataset.hlView===view && lyrics.hasAttribute('aria-pressed')) return;
+    const {lyrics,queue}=state.views,bare=Boolean(state.lyricless);
+    if(state.page.dataset.hlView===view && lyrics.hasAttribute('aria-pressed') && lyrics.disabled===bare) return;
     state.page.dataset.hlView=view;
+    lyrics.disabled=bare;
     for(const [button,selected,on,off] of [[lyrics,view==='lyrics','隐藏歌词','显示歌词'],[queue,view==='queue','关闭播放列表','播放列表']]) {
       button.setAttribute('aria-pressed',String(selected));
       button.title=selected?on:off;
       button.setAttribute('aria-label',button.title);
     }
+    if(bare) {lyrics.title='此歌曲暂无歌词';lyrics.setAttribute('aria-label',lyrics.title);}
   }
   function refreshViews(state) {
     if(!state.views || !state.page.dataset.hlPlayer) return;
     playlist.sync();
-    selectView(state,playlist.isOpen()?'queue':lyricsShown?'lyrics':'none');
+    // 无歌词时只改显示，不改写用户的歌词开关。下一首有歌词时回到原来的视图。
+    selectView(state,playlist.isOpen()?'queue':lyricsShown && !state.lyricless?'lyrics':'none');
     syncTranslation(state,state.store?.getState());
     // 缩放期间不读几何。停稳后 refreshSizes 再走一遍。
     if(!resizing) { playlist.place(state); placeVolume(state); }
@@ -640,6 +662,8 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
       state.views={group,translation,lyrics,queue};
     }
     if(state.views.group.parentNode!==layout) layout.append(state.views.group);
+    const bare=lyricless(state.store?.getState());
+    if(bare!==undefined) state.lyricless=bare;
     refreshViews(state);
   }
   function mount(layout) {

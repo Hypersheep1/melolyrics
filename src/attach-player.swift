@@ -1,6 +1,6 @@
 /**
  * [INPUT]: watch-player 或 launch 启动本程序。OfficialPlayer 提供唯一的官方宿主路径。Resources/page.js 提供构建期拼好的页面源码。
- *           MacOS/render-symbols 在本机生成控件图标，MacOS/glass-controls 弹出系统菜单。官方客户端提供 127.0.0.1 上的 DevTools 端口。
+ *           MacOS/render-symbols 在本机生成控件图标与窗口按钮图集，MacOS/glass-controls 弹出系统菜单。官方客户端提供 127.0.0.1 上的 DevTools 端口。
  * [OUTPUT]: 实现 AttachHost：经 NSRunningApplication 找到并退出、重开官方主进程，经 sysctl 读取 argv，经 libproc 核对端口归属，
  *           经无代理的 URLSession 读取页面列表并建立 WebSocket。把图标 JSON 填入页面源码唯一的占位符。错误写入带时间的日志并以非零状态退出。
  * [POS]: 取代 Node 版字体客户端，跟随官方主进程的生命周期。会话逻辑在 attach-loop.swift，页面桥在 page-bridges.swift。
@@ -255,7 +255,7 @@ private func run(_ executable: String, _ arguments: [String]) async throws -> Da
         guard let source = try? String(contentsOf: page, encoding: .utf8) else {
             throw AttachError(description: "缺少页面脚本 " + page.path)
         }
-        var icons = #"{"miniIcon":"","transport":"","speakers":""}"#
+        var icons = #"{"miniIcon":"","transport":"","speakers":"","windowButtons":""}"#
         let renderer = Process()
         let output = Pipe()
         renderer.executableURL = contents.appendingPathComponent("MacOS/render-symbols")

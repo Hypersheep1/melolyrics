@@ -1,7 +1,7 @@
 /**
  * [INPUT]: lyric-style.mjs 提供舞台样式。host.mjs 提供宿主适配表。网易云提供歌词、播放时钟、载入状态和 YRC 字词时间戳。word-emphasis.mjs 提供整行填色。
  * [OUTPUT]: installLyricMotion 接收逐词工厂、宿主适配表、样式函数与失败上报。帧异常上报，重复失败按半秒重试。挂载逐词填色与错峰抬升的歌词。前奏保留键盘入口。焦点离开舞台时开始回位。点击即定位，停滚 1.5 秒后自动跟随当前行。向背景提供逐曲节拍所用的播放时钟。恢复播放时重设外推起点。暂停时容许滑块量化误差，主动拖动直接读取滑块。
- * [POS]: 播放页按帧绘制，歌词淡出后在暂停时跳过逐词绘制，离开后每半秒探测一次。逐词记录按原文与最近的原生行配对。希腊语两种小写 sigma 使用同一匹配键。播放时钟决定选中行。仅排版时读取舞台高度。点击与双向回位共用弹簧曲线。
+ * [POS]: 播放页按帧绘制，歌词淡出后在暂停时跳过逐词绘制，离开后每半秒探测一次，窗口隐藏期间照常探测。逐词记录按原文与最近的原生行配对。希腊语两种小写 sigma 使用同一匹配键。播放时钟决定选中行。仅排版时读取舞台高度。点击与双向回位共用弹簧曲线。
  *           Windows 记录舞台是否有歌词，字体设置改变时重新测量字形。点击歌词不保留焦点，换行时移走舞台内的焦点，避免 CEF 91 显示焦点框。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,7 +19,7 @@ export function installLyricMotion(createWordEmphasis, host = createHostAdapter(
   sheet.textContent = style(host.windows);
   document.head.append(sheet);
   const normalize = s => s.toLowerCase().replaceAll('ς','σ').replace(/[^\p{L}\p{N}\p{M}]/gu,'');
-  const creditLabel=/^\s*(?:作[词詞曲]|[词詞]曲|[编編][曲词詞]|制作人?|制作团队|制作统筹|混音(?:工程师)?|母带(?:工程师)?|录音(?:工程师)?|监制|出品人|演唱|人声|vocal(?:s)?|lyrics(?:\s+by)?|written\s+by|compos(?:er|ed\s+by)|produc(?:er|ed\s+by)|arrang(?:er|ed\s+by)|mixed\s+by|mastered\s+by)\s*[:：]/i;
+  const creditLabel=host.creditLabel;
   let creditText=new Set(), timedLines=new Map();
   let track = '', controller, subscription, clockNode, store, clock = NaN, sample = 0, resumedAt = 0, running = false;
   let row, overlay, paintWords, lastCheck = -Infinity, pendingSeek;
@@ -703,7 +703,9 @@ export function installLyricMotion(createWordEmphasis, host = createHostAdapter(
   });
   function wake() {
     clearTimeout(idleTimer);idleTimer=0;
-    if(!rafId && !document.hidden) rafId=requestAnimationFrame(tick);
+    // 窗口隐藏时继续半秒探测。只清计时器不排帧，帧循环就此停止，展开播放页也唤不醒。
+    if(document.hidden) idleTimer=setTimeout(wake,500);
+    else if(!rafId) rafId=requestAnimationFrame(tick);
   }
   if(host.windows) {
     document.addEventListener('visibilitychange',()=>{if(!document.hidden) wake();});

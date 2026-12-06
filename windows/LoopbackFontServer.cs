@@ -1,6 +1,7 @@
 /**
- * [INPUT]: 程序根目录、本机字体目录（用户自备 Apple 字体与随包开源字体）及页面回传的四角颜色请求。
+ * [INPUT]: 程序根目录、本机字体目录（用户自备 Apple 字体与 FontDownloader 下载的开源字体）及页面回传的四角颜色请求。
  * [OUTPUT]: LoopbackFontServer 在 127.0.0.1 随机端口提供带随机令牌的字体文件服务与 /corners 色彩回调，并限制单次请求超时。
+ *           MissingOpenFonts 按同一查找顺序列出需要 FontDownloader 下载的开源字体。
  * [POS]: 从 NativeBridge.cs 拆分出的回环 HTTP 服务，由 NativeWorker 在每次接入会话时创建并销毁。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -118,6 +119,17 @@ sealed class LoopbackFontServer : IDisposable
             FacesJson = serializer.Serialize(faces);
         }
         Task.Run(() => AcceptLoopAsync(cts.Token));
+    }
+
+    // 拉丁字族有 SF Pro 或 Inter，中文字族有苹方或思源黑体即可。返回两组都缺时需要下载的开源字体文件名。
+    public static List<string> MissingOpenFonts(string appRoot)
+    {
+        var dirs = BuildFontSearchDirs(appRoot);
+        Func<FontCandidate, bool> has = item => ResolveFontFile(dirs, item) != null;
+        var missing = new List<string>();
+        if (!has(AppleCandidates[0]) && !has(OpenCandidates[0])) missing.Add(OpenCandidates[0].RouteName);
+        if (!AppleCandidates.Skip(1).Any(has) && !has(OpenCandidates[1])) missing.Add(OpenCandidates[1].RouteName);
+        return missing;
     }
 
     static string GenerateToken()

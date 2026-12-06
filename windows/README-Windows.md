@@ -12,6 +12,6 @@
 
 **卸载**　双击目录里的 `Uninstall.exe`，或在 Windows 设置「已安装的应用」中卸载（支持 `/S` 静默卸载）。日志位于 `MeloLyrics.log`（上一轮日志保留为 `MeloLyrics.prev.log`）。
 
-**字体**　默认使用随包附带的开源字体 Inter（西文）与思源黑体（中文），均为 SIL OFL 1.1 许可，许可证见 `OFL-Inter.txt` 与 `OFL-SourceHanSans.txt`。本机已有 SF Pro 与苹方（`SF-Pro.ttf`、`PingFangSC-Regular/Medium/Bold.ttf`）时优先使用，查找顺序为 `%LOCALAPPDATA%\MeloLyrics-Windows\fonts\`、程序目录 `windows\fonts\`、当前用户字体目录、系统字体目录。放入或删除字体后，完全退出网易云再打开即可生效。
+**字体**　本机已有 SF Pro 与苹方（`SF-Pro.ttf`、`PingFangSC-Regular/Medium/Bold.ttf`）时优先使用。缺少时使用 Inter（西文）与思源黑体（中文）。本机也没有这两套字体时，MeloLyrics 首次启动后从 GitHub 上的官方仓库下载到程序目录 `windows\fonts\`，核对 SHA-256 后启用，下次打开网易云生效。两套字体均为 SIL OFL 1.1 许可。查找顺序为 `%LOCALAPPDATA%\MeloLyrics-Windows\fonts\`、程序目录 `windows\fonts\`、当前用户字体目录、系统字体目录。放入或删除字体后，完全退出网易云再打开即可生效。
 
-**构建与许可**　构建仅需本机 Node.js（仅构建期生成 `windows/page-bundle.js`，不随安装包分发）与系统 .NET Framework。向 `windows/build.ps1` 传入 `-Destination` 即可打出无字体包；额外传入 `-FontsDir <目录>` 会把目录中的 `.ttf` 打进 `fonts.zip`，同目录的 `OFL-*.txt` 许可证一并放入安装包。只放可再分发的字体，详见 `THIRD-PARTY-NOTICES.txt`。
+**构建与许可**　构建仅需本机 Node.js（仅构建期生成 `windows/page-bundle.js`，不随安装包分发）与系统 .NET Framework。向 `windows/build.ps1` 传入 `-Destination` 即可打出安装包，字体在用户机器上按需下载；额外传入 `-FontsDir <目录>` 会把目录中的 `.ttf` 打进 `fonts.zip`，同目录的 `OFL-*.txt` 许可证一并放入安装包。只放可再分发的字体，详见 `THIRD-PARTY-NOTICES.txt`。

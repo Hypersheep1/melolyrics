@@ -12,7 +12,7 @@ import { installResizeGuard } from '../src/resize-guard.mjs';
 import { installUpdateNotice } from '../src/update-notice.mjs';
 import { installClientTheme } from './client-theme.mjs';
 
-const VERSION = '1.1.2';
+const VERSION = '1.1.3';
 const WINDOWS_COVER = '[data-testid="tid_vinylcover_cover"] img,[class^="VinylCoverContainer_"] [class^="Cover_"] img,.vinyl [class^="Cover_"] img,[class^="VoiceCoverContainer_"] img';
 
 export async function buildPageBundle(version = VERSION) {

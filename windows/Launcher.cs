@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 命令行启动模式、SharedAssets 字体解包结果、PlayerDiscovery 网易云探测、PlayerCorners 圆角钩子与 WindowsUpdater 自动更新器。
+ * [INPUT]: 命令行启动模式、SharedAssets 字体解包结果、FontDownloader 后台字体下载、PlayerDiscovery 网易云探测、PlayerCorners 圆角钩子与 WindowsUpdater 自动更新器。
  * [OUTPUT]: Launcher 托盘程序常驻监听网易云，按需以本机调试端口重开并经 NativeWorker 接入；每次网易云启动与后台每 6 小时自动检测更新并在空闲时静默升级；全局捕获 UI/域/任务未处理异常写入日志。
  * [POS]: Windows x64 主入口（MeloLyrics.exe）；进程与端口探测已拆至 PlayerDiscovery.cs，自动更新已拆至 WindowsUpdater.cs。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -211,6 +211,7 @@ static class Launcher
             activeCrashLog = WriteLog;
             this.corners.AttachLogger(WriteLog);
             WriteLog("MeloLyrics " + ResourceArchive.Version + " 原生监听已启动，等待网易云。");
+            FontDownloader.EnsureAsync(root, ResourceArchive.Version, WriteLog);
 
             statusItem = new ToolStripMenuItem(FormatStatus("等待网易云启动")) { Enabled = false };
             reconnectItem = new ToolStripMenuItem("重开网易云以接入", null, (s, e) => SafeReconnect()) { Visible = false };
