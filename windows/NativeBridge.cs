@@ -1,6 +1,9 @@
-// Zero-Node native CDP bridge and loopback font server.
-// Runs completely in-process inside MeloLyrics.exe: 0 node.exe processes, 0 netstat.exe spawns,
-// 0% idle CPU, minimal memory footprint, and immune to system HTTP/SOCKS proxies.
+/**
+ * [INPUT]: 网易云本机调试端口（127.0.0.1）、windows/page-bundle.js 注入模板与 LoopbackFontServer 字体列表。
+ * [OUTPUT]: CdpPageSession 经 ClientWebSocket 注入页面并记录模块失败与渲染进程崩溃（Inspector.targetCrashed）；NativeWorker 管理会话生命周期与网易云异常退出码诊断。
+ * [POS]: 进程内零 Node CDP 桥接层，由 Launcher.PlayerTray 调度；字体与圆角色彩服务已拆至 LoopbackFontServer.cs。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -9,280 +12,12 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Net.Sockets;
 using System.Net.WebSockets;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
-
-sealed class LoopbackFontServer : IDisposable
-{
-    sealed class FontCandidate
-    {
-        public string Family, Weight, RouteName;
-        public string[] FileNames;
-        public string Wildcard;
-        public bool IsApple;
-    }
-
-    static readonly FontCandidate[] AppleCandidates = {
-        new FontCandidate {
-            Family = "SF Pro", Weight = "1 1000", RouteName = "SF-Pro.ttf", IsApple = true,
-            FileNames = new[] { "SF-Pro.ttf" }, Wildcard = "SF-Pro*.ttf"
-        },
-        new FontCandidate {
-            Family = "PingFang SC", Weight = "400", RouteName = "PingFangSC-Regular.ttf", IsApple = true,
-            FileNames = new[] { "PingFangSC-Regular.ttf", "PingFang Regular.ttf" }
-        },
-        new FontCandidate {
-            Family = "PingFang SC", Weight = "500 600", RouteName = "PingFangSC-Medium.ttf", IsApple = true,
-            FileNames = new[] { "PingFangSC-Medium.ttf", "PingFang Medium.ttf" }
-        },
-        new FontCandidate {
-            Family = "PingFang SC", Weight = "700", RouteName = "PingFangSC-Bold.ttf", IsApple = true,
-            FileNames = new[] { "PingFangSC-Bold.ttf", "PingFang Bold.ttf" }
-        }
-    };
-
-    static readonly FontCandidate[] OpenCandidates = {
-        new FontCandidate {
-            Family = "Inter", Weight = "100 900", RouteName = "Inter-Variable.ttf", IsApple = false,
-            FileNames = new[] { "Inter-Variable.ttf", "InterVariable.ttf", "Inter[opsz,wght].ttf" }
-        },
-        new FontCandidate {
-            Family = "Source Han Sans SC", Weight = "250 900", RouteName = "SourceHanSansCN-VF.ttf", IsApple = false,
-            FileNames = new[] { "SourceHanSansCN-VF.ttf", "SourceHanSansSC-VF.ttf", "NotoSansSC-VF.ttf" }
-        }
-    };
-
-    readonly Dictionary<string, string> routes = new Dictionary<string, string>(StringComparer.Ordinal);
-    readonly CancellationTokenSource cts = new CancellationTokenSource();
-    readonly Action<string> log;
-    readonly Action<Color, Color, Color, Color> onCorners;
-    readonly string cornersPath;
-    TcpListener listener;
-    bool disposed;
-
-    public string FacesJson { get; private set; }
-    public string BaseUrl { get; private set; }
-
-    public LoopbackFontServer(string appRoot, Action<string> log, Action<Color, Color, Color, Color> onCorners = null)
-    {
-        this.log = log;
-        this.onCorners = onCorners;
-        string token = GenerateToken();
-        cornersPath = "/" + token + "/corners";
-        var searchDirs = BuildFontSearchDirs(appRoot);
-        var available = new List<FontCandidate>();
-        bool hasAppleLatin = false, hasAppleCjk = false;
-
-        foreach (var item in AppleCandidates)
-        {
-            string file = ResolveFontFile(searchDirs, item);
-            if (file == null) continue;
-            available.Add(item);
-            routes["/" + token + "/" + item.RouteName] = file;
-            if (item.Family == "SF Pro") hasAppleLatin = true;
-            if (item.Family == "PingFang SC") hasAppleCjk = true;
-        }
-        foreach (var item in OpenCandidates)
-        {
-            string file = ResolveFontFile(searchDirs, item);
-            if (file == null) continue;
-            available.Add(item);
-            routes["/" + token + "/" + item.RouteName] = file;
-        }
-
-        if (hasAppleLatin && hasAppleCjk)
-            log("字体引擎：检测到本机 Apple 字体（SF Pro + PingFang SC），已优先启用。");
-        else if (hasAppleLatin || hasAppleCjk)
-            log("字体引擎：检测到部分 Apple 字体，缺失字族自动回退至 Inter / 思源黑体。");
-        else
-            log("字体引擎：未检测到本机 Apple TTF，优先匹配系统 Apple 字体并自动回退至开源字体（Inter + 思源黑体）。");
-
-        listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start(16);
-        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        BaseUrl = "http://127.0.0.1:" + port + "/" + token + "/";
-        if (available.Count == 0)
-        {
-            FacesJson = "[]";
-        }
-        else
-        {
-            var serializer = new JavaScriptSerializer();
-            var faces = available.Select(f => new[] { f.Family, f.Weight, BaseUrl + f.RouteName }).ToArray();
-            FacesJson = serializer.Serialize(faces);
-        }
-        Task.Run(() => AcceptLoopAsync(cts.Token));
-    }
-
-    static string GenerateToken()
-    {
-        var bytes = new byte[24];
-        using (var rng = new RNGCryptoServiceProvider()) rng.GetBytes(bytes);
-        return BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
-    }
-
-    static List<string> BuildFontSearchDirs(string appRoot)
-    {
-        var dirs = new List<string>();
-        string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        // Priority: 1. MeloLyrics user font pack dir, 2. App bundled windows/fonts,
-        // 3. Windows per-user Fonts dir, 4. Windows system Fonts dir.
-        if (!String.IsNullOrEmpty(localApp))
-            dirs.Add(Path.Combine(localApp, "MeloLyrics-Windows", "fonts"));
-        if (!String.IsNullOrEmpty(appRoot))
-            dirs.Add(Path.Combine(appRoot, "windows", "fonts"));
-        if (!String.IsNullOrEmpty(localApp))
-            dirs.Add(Path.Combine(localApp, "Microsoft", "Windows", "Fonts"));
-        string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-        if (!String.IsNullOrEmpty(winDir)) dirs.Add(winDir);
-        return dirs;
-    }
-
-    static string ResolveFontFile(List<string> dirs, FontCandidate item)
-    {
-        foreach (string dir in dirs)
-        {
-            if (String.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
-            foreach (string name in item.FileNames)
-            {
-                string full = Path.Combine(dir, name);
-                if (File.Exists(full)) return full;
-            }
-            if (!String.IsNullOrEmpty(item.Wildcard))
-            {
-                try
-                {
-                    foreach (string full in Directory.EnumerateFiles(dir, item.Wildcard))
-                    {
-                        string fn = Path.GetFileName(full);
-                        if (fn.IndexOf("Italic", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                            fn.IndexOf("Rounded", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                            fn.IndexOf("Mono", StringComparison.OrdinalIgnoreCase) >= 0)
-                            continue;
-                        return full;
-                    }
-                }
-                catch { }
-            }
-        }
-        return null;
-    }
-
-    async Task AcceptLoopAsync(CancellationToken ct)
-    {
-        while (!ct.IsCancellationRequested)
-        {
-            TcpClient client;
-            try { client = await listener.AcceptTcpClientAsync().ConfigureAwait(false); }
-            catch { break; }
-            var unused = Task.Run(() => HandleClientAsync(client, ct));
-        }
-    }
-
-    async Task HandleClientAsync(TcpClient client, CancellationToken ct)
-    {
-        using (client)
-        {
-            client.NoDelay = true;
-            client.ReceiveTimeout = 3000;
-            client.SendTimeout = 10000;
-            try
-            {
-                using (var stream = client.GetStream())
-                {
-                    var reqBuf = new byte[4096];
-                    int total = 0;
-                    while (total < reqBuf.Length)
-                    {
-                        int n = await stream.ReadAsync(reqBuf, total, reqBuf.Length - total, ct).ConfigureAwait(false);
-                        if (n <= 0) return;
-                        total += n;
-                        string text = Encoding.ASCII.GetString(reqBuf, 0, total);
-                        if (text.IndexOf("\r\n\r\n", StringComparison.Ordinal) >= 0) break;
-                    }
-                    string headerText = Encoding.ASCII.GetString(reqBuf, 0, total);
-                    int lineEnd = headerText.IndexOf("\r\n", StringComparison.Ordinal);
-                    if (lineEnd <= 0) return;
-                    string[] parts = headerText.Substring(0, lineEnd).Split(' ');
-                    if (parts.Length < 2) return;
-                    string method = parts[0];
-                    string url = parts[1];
-                    if (method == "GET" && url.StartsWith(cornersPath + "?c=", StringComparison.Ordinal))
-                    {
-                        TryDispatchCorners(url.Substring(cornersPath.Length + 3));
-                        byte[] ok = Encoding.ASCII.GetBytes(
-                            "HTTP/1.1 204 No Content\r\n" +
-                            "Access-Control-Allow-Origin: *\r\n" +
-                            "Cache-Control: no-store\r\n" +
-                            "Connection: close\r\n\r\n");
-                        await stream.WriteAsync(ok, 0, ok.Length, ct).ConfigureAwait(false);
-                        await stream.FlushAsync(ct).ConfigureAwait(false);
-                        return;
-                    }
-                    string filePath;
-                    if ((method != "GET" && method != "HEAD") || !routes.TryGetValue(url, out filePath) || !File.Exists(filePath))
-                    {
-                        byte[] notFound = Encoding.ASCII.GetBytes("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                        await stream.WriteAsync(notFound, 0, notFound.Length, ct).ConfigureAwait(false);
-                        return;
-                    }
-                    var info = new FileInfo(filePath);
-                    string responseHeaders =
-                        "HTTP/1.1 200 OK\r\n" +
-                        "Content-Type: font/ttf\r\n" +
-                        "Content-Length: " + info.Length + "\r\n" +
-                        "Access-Control-Allow-Origin: *\r\n" +
-                        "Cross-Origin-Resource-Policy: cross-origin\r\n" +
-                        "Cache-Control: private, max-age=31536000, immutable\r\n" +
-                        "Connection: close\r\n\r\n";
-                    byte[] hBytes = Encoding.ASCII.GetBytes(responseHeaders);
-                    await stream.WriteAsync(hBytes, 0, hBytes.Length, ct).ConfigureAwait(false);
-                    if (method == "GET")
-                    {
-                        using (var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true))
-                            await fs.CopyToAsync(stream, 65536, ct).ConfigureAwait(false);
-                    }
-                    await stream.FlushAsync(ct).ConfigureAwait(false);
-                }
-            }
-            catch (OperationCanceledException) { }
-            catch (IOException) { }
-            catch (SocketException) { }
-            catch (Exception ex) { log("外部字体服务异常：" + ex.Message); }
-        }
-    }
-
-    void TryDispatchCorners(string hexCsv)
-    {
-        if (onCorners == null || String.IsNullOrEmpty(hexCsv)) return;
-        string[] hexes = hexCsv.Split(',');
-        if (hexes.Length != 4) return;
-        var colors = new Color[4];
-        for (int i = 0; i < 4; i++)
-        {
-            int rgb;
-            if (hexes[i].Length != 6 || !int.TryParse(hexes[i], System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out rgb))
-                return;
-            colors[i] = Color.FromArgb(255, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255);
-        }
-        onCorners(colors[0], colors[1], colors[2], colors[3]);
-    }
-
-    public void Dispose()
-    {
-        if (disposed) return;
-        disposed = true;
-        try { cts.Cancel(); } catch { }
-        try { if (listener != null) listener.Stop(); } catch { }
-        cts.Dispose();
-    }
-}
 
 sealed class RetryableCdpException : Exception
 {
@@ -299,7 +34,7 @@ sealed class CdpPageSession : IDisposable
     readonly Action<string> log;
     int serial;
     string registrationId;
-    bool disposed;
+    volatile bool disposed;
 
     public bool IsOpen { get { return !disposed && socket.State == WebSocketState.Open; } }
 
@@ -327,6 +62,8 @@ sealed class CdpPageSession : IDisposable
 
             await session.SendAsync("Page.enable", new Dictionary<string, object>(), canRetry, ct).ConfigureAwait(false);
             await session.SendAsync("Runtime.enable", new Dictionary<string, object>(), canRetry, ct).ConfigureAwait(false);
+            try { await session.SendAsync("Inspector.enable", new Dictionary<string, object>(), false, ct).ConfigureAwait(false); }
+            catch { }
             await session.SendAsync("Runtime.addBinding", new Dictionary<string, object> { { "name", "hlModuleFailed" } }, canRetry, ct).ConfigureAwait(false);
 
             canRetry = false;
@@ -397,12 +134,22 @@ sealed class CdpPageSession : IDisposable
         byte[] bytes = Encoding.UTF8.GetBytes(payload);
         try
         {
-            await sendLock.WaitAsync(ct).ConfigureAwait(false);
+            bool locked = false;
             try
             {
+                await sendLock.WaitAsync(ct).ConfigureAwait(false);
+                locked = true;
                 await socket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, ct).ConfigureAwait(false);
             }
-            finally { sendLock.Release(); }
+            catch (ObjectDisposedException) { throw new RetryableCdpException("DevTools 连接已关闭"); }
+            finally
+            {
+                if (locked)
+                {
+                    try { sendLock.Release(); }
+                    catch (ObjectDisposedException) { }
+                }
+            }
 
             var delayTask = Task.Delay(3000, ct);
             var completed = await Task.WhenAny(tcs.Task, delayTask).ConfigureAwait(false);
@@ -444,7 +191,13 @@ sealed class CdpPageSession : IDisposable
                     if (msg == null) continue;
 
                     object methodObj;
-                    if (msg.TryGetValue("method", out methodObj) && String.Equals(methodObj as string, "Runtime.bindingCalled", StringComparison.Ordinal))
+                    string methodName = msg.TryGetValue("method", out methodObj) ? methodObj as string : null;
+                    if (String.Equals(methodName, "Inspector.targetCrashed", StringComparison.Ordinal))
+                    {
+                        log("检测到网易云渲染进程崩溃（Inspector.targetCrashed）。");
+                        continue;
+                    }
+                    if (String.Equals(methodName, "Runtime.bindingCalled", StringComparison.Ordinal))
                     {
                         object paramsObj;
                         var p = msg.TryGetValue("params", out paramsObj) ? paramsObj as Dictionary<string, object> : null;
@@ -486,7 +239,16 @@ sealed class CdpPageSession : IDisposable
                 }
             }
         }
-        catch { }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+        catch (WebSocketException ex)
+        {
+            if (!disposed && !ct.IsCancellationRequested) log("DevTools 连接中断：" + ex.Message);
+        }
+        catch (Exception ex)
+        {
+            if (!disposed && !ct.IsCancellationRequested) log("DevTools 接收异常：" + ex.GetType().Name + ": " + ex.Message);
+        }
         finally
         {
             foreach (var kv in pending)
@@ -501,9 +263,8 @@ sealed class CdpPageSession : IDisposable
         disposed = true;
         try { cts.Cancel(); } catch { }
         try { socket.Abort(); } catch { }
-        socket.Dispose();
-        sendLock.Dispose();
-        cts.Dispose();
+        try { socket.Dispose(); } catch { }
+        try { cts.Dispose(); } catch { }
     }
 }
 
@@ -601,13 +362,23 @@ sealed class NativeWorker : IDisposable
     bool IsPlayerAlive()
     {
         if (spawnedPlayer != null)
-        {
-            try { return !spawnedPlayer.HasExited; }
-            catch { return false; }
-        }
+            return !PlayerDiscovery.TryGetHasExited(spawnedPlayer);
         if (targetPid <= 0) return false;
-        try { using (var p = Process.GetProcessById(targetPid)) return !p.HasExited; }
+        try { using (var p = Process.GetProcessById(targetPid)) return !PlayerDiscovery.TryGetHasExited(p); }
         catch { return false; }
+    }
+
+    void LogPlayerExitCodeIfAbnormal()
+    {
+        if (spawnedPlayer == null) return;
+        try
+        {
+            if (!spawnedPlayer.HasExited) return;
+            int code = spawnedPlayer.ExitCode;
+            if (code != 0)
+                log("网易云进程 " + targetPid + " 异常退出（退出码 0x" + code.ToString("X8") + "）。");
+        }
+        catch { }
     }
 
     async Task RunAsync(CancellationToken ct)
@@ -619,7 +390,7 @@ sealed class NativeWorker : IDisposable
             string template = LoadTemplate(root);
             if (existingPids.Length > 0)
             {
-                int owner = Launcher.FindOwnerPidForLoopbackPort(port, existingPids);
+                int owner = PlayerDiscovery.FindOwnerPidForLoopbackPort(port, existingPids);
                 if (owner <= 0) return;
                 targetPid = owner;
             }
@@ -652,7 +423,7 @@ sealed class NativeWorker : IDisposable
                 try
                 {
                     if (!verified)
-                        verified = Launcher.FindOwnerPidForLoopbackPort(port, new[] { targetPid }) == targetPid;
+                        verified = PlayerDiscovery.FindOwnerPidForLoopbackPort(port, new[] { targetPid }) == targetPid;
 
                     if (verified)
                     {
@@ -710,7 +481,7 @@ sealed class NativeWorker : IDisposable
                                 }
                                 Uri wsUri = ParsePageSocket(target, authority);
                                 if (wsUri == null) continue;
-                                if (Launcher.FindOwnerPidForLoopbackPort(port, new[] { targetPid }) != targetPid)
+                                if (PlayerDiscovery.FindOwnerPidForLoopbackPort(port, new[] { targetPid }) != targetPid)
                                 {
                                     verified = false;
                                     break;
@@ -753,6 +524,7 @@ sealed class NativeWorker : IDisposable
                 catch (OperationCanceledException) { break; }
             }
 
+            LogPlayerExitCodeIfAbnormal();
             if (!ct.IsCancellationRequested && !attached)
                 throw new Exception("网易云在接入前退出。请确认托盘中没有其他网易云实例。");
         }
@@ -796,6 +568,6 @@ sealed class NativeWorker : IDisposable
     public void Dispose()
     {
         Stop(false);
-        cts.Dispose();
+        try { cts.Dispose(); } catch { }
     }
 }

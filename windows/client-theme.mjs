@@ -1,6 +1,9 @@
-// Windows uses an automatic Apple-first bilingual font stack (SF Pro + PingFang SC when installed,
-// automatically falling back to open-source OFL Inter + Source Han Sans SC), plus Apple
-// continuous-curvature squircles (smooth = 0.6) via hardware-accelerated clip-path.
+/**
+ * [INPUT]: NativeBridge 传入的本机字体 URL 列表、kit/radius.css 与 kit/client.css。
+ * [OUTPUT]: installClientTheme 注册 Apple 优先的双语字体栈、G2 连续曲率圆角引擎与事件驱动四角色彩回报。
+ * [POS]: windows/page-bundle.mjs 装配进 Windows 注入脚本，仅在 Windows CEF 91 运行。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 export function installClientTheme(faces, clientCss) {
   const style = document.getElementById('hl-windows-font-style') || document.createElement('style');
   style.id = 'hl-windows-font-style';
@@ -138,18 +141,28 @@ export function installClientTheme(faces, clientCss) {
     }
 
     function applyElement(el) {
-      if (!el.isConnected) { ro.unobserve(el); return; }
-      const w = el.offsetWidth, h = el.offsetHeight;
-      if (w < 8 || h < 8) return;
-      const r = radiusFor(el, w, h);
-      if (!(r > 0)) return;
-      const key = w + 'x' + h + '@' + r.toFixed(1);
-      if (tracked.get(el) === key) return;
-      tracked.set(el, key);
-      const d = squirclePath(w, h, r, 0.6);
-      if (!d) return;
-      el.setAttribute('data-hl-squircle', '');
-      el.style.clipPath = 'path("' + d + '")';
+      try {
+        if (!el.isConnected) { ro.unobserve(el); return; }
+        const w = el.offsetWidth, h = el.offsetHeight;
+        if (w < 8 || h < 8) return;
+        const r = radiusFor(el, w, h);
+        if (!(r > 0)) return;
+        const key = w + 'x' + h + '@' + r.toFixed(1);
+        if (tracked.get(el) === key) return;
+        tracked.set(el, key);
+        const d = squirclePath(w, h, r, 0.6);
+        if (!d) return;
+        el.setAttribute('data-hl-squircle', '');
+        el.style.clipPath = 'path("' + d + '")';
+      } catch {}
+    }
+
+    function unobserveRemoved(root) {
+      if (!(root instanceof Element)) return;
+      try {
+        if (root.hasAttribute('data-hl-squircle')) ro.unobserve(root);
+        for (const el of root.querySelectorAll('[data-hl-squircle]')) ro.unobserve(el);
+      } catch {}
     }
 
     function scanTargets(root) {
@@ -173,22 +186,24 @@ export function installClientTheme(faces, clientCss) {
 
     let lastRim = '';
     function updateWindowRim() {
-      const w = window.innerWidth, h = window.innerHeight;
-      // Hide rounded frame rim when maximized or fullscreen
-      const maximized = (window.outerWidth >= screen.availWidth && window.outerHeight >= screen.availHeight) ||
-        Boolean(document.fullscreenElement);
-      const key = maximized ? 'max' : (w + 'x' + h);
-      if (key === lastRim) return;
-      lastRim = key;
-      if (maximized || w < 100 || h < 100) {
-        rim.style.display = 'none';
-        return;
-      }
-      rim.style.display = 'block';
-      rim.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
-      const d = squirclePath(w - 1, h - 1, 17.5, 0.6);
-      rimPath.setAttribute('transform', 'translate(0.5,0.5)');
-      rimPath.setAttribute('d', d);
+      try {
+        const w = window.innerWidth, h = window.innerHeight;
+        // Hide rounded frame rim when maximized or fullscreen
+        const maximized = (window.outerWidth >= screen.availWidth && window.outerHeight >= screen.availHeight) ||
+          Boolean(document.fullscreenElement);
+        const key = maximized ? 'max' : (w + 'x' + h);
+        if (key === lastRim) return;
+        lastRim = key;
+        if (maximized || w < 100 || h < 100) {
+          rim.style.display = 'none';
+          return;
+        }
+        rim.style.display = 'block';
+        rim.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+        const d = squirclePath(w - 1, h - 1, 17.5, 0.6);
+        rimPath.setAttribute('transform', 'translate(0.5,0.5)');
+        rimPath.setAttribute('d', d);
+      } catch {}
     }
 
     let scanQueued = false;
@@ -196,6 +211,7 @@ export function installClientTheme(faces, clientCss) {
     const mo = new MutationObserver(records => {
       for (const r of records) {
         if (r.type === 'attributes') { pendingNodes.add(r.target); continue; }
+        for (const n of r.removedNodes) if (n.nodeType === 1) unobserveRemoved(n);
         for (const n of r.addedNodes) if (n.nodeType === 1) pendingNodes.add(n);
       }
       if (!scanQueued && pendingNodes.size) {
@@ -241,31 +257,33 @@ export function installClientTheme(faces, clientCss) {
       const toHex = c => ((1 << 24) | (c[0] << 16) | (c[1] << 8) | c[2]).toString(16).slice(1);
       const reportCorners = () => {
         cornerTimer = 0;
-        const w = window.innerWidth, h = window.innerHeight;
-        if (w < 80 || h < 80) return;
-        let cols;
-        const player = document.querySelector('[data-hl-player][data-hl-painted][data-hl-covered]');
-        const activeBackdrop = player && player.dataset.hlScene !== 'comment' && player.getBoundingClientRect().height > h * 0.7 && Array.isArray(window.__hlBackdropCorners);
-        if (activeBackdrop) {
-          cols = window.__hlBackdropCorners;
-        } else {
-          cols = [
-            samplePoint(22, 10),
-            samplePoint(w - 22, 10),
-            samplePoint(22, h - 10),
-            samplePoint(w - 22, h - 10)
-          ];
-        }
-        if (lastRgb) {
-          let maxDiff = 0;
-          for (let i = 0; i < 4; i++)
-            for (let j = 0; j < 3; j++)
-              maxDiff = Math.max(maxDiff, Math.abs(cols[i][j] - lastRgb[i][j]));
-          if (maxDiff < 4) return;
-        }
-        lastRgb = cols;
-        const url = bridgeBase + 'corners?c=' + cols.map(toHex).join(',');
-        fetch(url, { mode: 'no-cors', cache: 'no-store' }).catch(() => {});
+        try {
+          const w = window.innerWidth, h = window.innerHeight;
+          if (w < 80 || h < 80) return;
+          let cols;
+          const player = document.querySelector('[data-hl-player][data-hl-painted][data-hl-covered]');
+          const activeBackdrop = player && player.dataset.hlScene !== 'comment' && player.getBoundingClientRect().height > h * 0.7 && Array.isArray(window.__hlBackdropCorners);
+          if (activeBackdrop) {
+            cols = window.__hlBackdropCorners;
+          } else {
+            cols = [
+              samplePoint(22, 10),
+              samplePoint(w - 22, 10),
+              samplePoint(22, h - 10),
+              samplePoint(w - 22, h - 10)
+            ];
+          }
+          if (lastRgb) {
+            let maxDiff = 0;
+            for (let i = 0; i < 4; i++)
+              for (let j = 0; j < 3; j++)
+                maxDiff = Math.max(maxDiff, Math.abs(cols[i][j] - lastRgb[i][j]));
+            if (maxDiff < 4) return;
+          }
+          lastRgb = cols;
+          const url = bridgeBase + 'corners?c=' + cols.map(toHex).join(',');
+          fetch(url, { mode: 'no-cors', cache: 'no-store' }).catch(() => {});
+        } catch {}
       };
       const queueCorners = (ms = 120) => {
         if (cornerTimer) return;

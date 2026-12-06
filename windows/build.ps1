@@ -118,10 +118,13 @@ $commonFlags = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+',
 
 $launchSources = @(
     (Join-Path $PSScriptRoot 'Launcher.cs'),
+    (Join-Path $PSScriptRoot 'PlayerDiscovery.cs'),
     (Join-Path $PSScriptRoot 'NativeBridge.cs'),
+    (Join-Path $PSScriptRoot 'LoopbackFontServer.cs'),
     (Join-Path $PSScriptRoot 'ShortcutIntegration.cs'),
     (Join-Path $PSScriptRoot 'SharedAssets.cs'),
     (Join-Path $PSScriptRoot 'PlayerCorners.cs'),
+    (Join-Path $PSScriptRoot 'SquircleGeometry.cs'),
     $digestSource
 )
 
