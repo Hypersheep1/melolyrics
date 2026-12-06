@@ -3,8 +3,8 @@
  * [OUTPUT]: 替换 playback-style.mjs 中 transportStyle、speakerStyle、miniStyle 的图集写法。
  * [POS]: 每个元素只引用自己的整张遮罩，不再用 mask-position 切图集。
  *        Windows 125%/150% 缩放下，图集切格会采样到相邻格，产生竖线。独立遮罩没有相邻格。
- *        只用 -webkit-mask-*，兼容 Chromium 91。尺寸规则沿用原样式，本文件只换遮罩来源。
- * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ *        只用 -webkit-mask-*，兼容 Chromium 91。尺寸规则沿用原样式，本文件只换遮罩来源，并兼容 data-hl-win-role 后备角色标记。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
 /* ============ 图标变量 ============ */
@@ -30,7 +30,7 @@
 
 /* ============ 公共遮罩 ============ */
 /* 每个 ::after 用 --hl-icon 指向一张整图，铺满自身盒子。 */
-[data-hl-player] .middle :is([data-testid="tid_playbar_prev_btn"],.play-btn,[data-testid="tid_playbar_next_btn"])::after,
+[data-hl-player] .middle :is([data-testid="tid_playbar_prev_btn"],[data-hl-win-role="prev"],.play-btn,[data-hl-win-role="play"],[data-testid="tid_playbar_next_btn"],[data-hl-win-role="next"])::after,
 .hl-song-actions :is(summary,.hl-favorite)::after,
 .hl-mode::after,
 .hl-view-glass button::after,
@@ -42,17 +42,17 @@
 }
 
 /* ============ 播放控件（原 --hl-symbol 0–3） ============ */
-[class^="VinylPageContainer_"][data-hl-player] .middle :is([data-testid="tid_playbar_prev_btn"],.play-btn,[data-testid="tid_playbar_next_btn"]) svg {opacity:0;}
-[class^="VinylPageContainer_"][data-hl-player] .middle :is([data-testid="tid_playbar_prev_btn"],.play-btn,[data-testid="tid_playbar_next_btn"])::after {
+[class^="VinylPageContainer_"][data-hl-player] .middle :is([data-testid="tid_playbar_prev_btn"],[data-hl-win-role="prev"],.play-btn,[data-hl-win-role="play"],[data-testid="tid_playbar_next_btn"],[data-hl-win-role="next"]) svg {opacity:0;}
+[class^="VinylPageContainer_"][data-hl-player] .middle :is([data-testid="tid_playbar_prev_btn"],[data-hl-win-role="prev"],.play-btn,[data-hl-win-role="play"],[data-testid="tid_playbar_next_btn"],[data-hl-win-role="next"])::after {
   content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;
   width:clamp(26px,4.9vh,40px);height:clamp(26px,4.9vh,40px);background:rgba(255,255,255,.8);
 }
-[data-hl-player] .middle [data-testid="tid_playbar_prev_btn"]::after {--hl-icon:var(--hl-i-backward-fill);}
-[class^="VinylPageContainer_"][data-hl-player] .middle .play-btn::after {
+[data-hl-player] .middle :is([data-testid="tid_playbar_prev_btn"],[data-hl-win-role="prev"])::after {--hl-icon:var(--hl-i-backward-fill);}
+[class^="VinylPageContainer_"][data-hl-player] .middle :is(.play-btn,[data-hl-win-role="play"])::after {
   --hl-icon:var(--hl-i-play-fill);width:clamp(25px,4.15vh,36px);height:clamp(25px,4.15vh,36px);background:rgba(255,255,255,.92);}
-/* 原写法 .play-btn:has([aria-label="pause"])。Chromium 91 不支持 :has，由 compat/has-shim.js 写入属性。 */
-[data-hl-player] .middle .play-btn[data-hl-pausing]::after {--hl-icon:var(--hl-i-pause-fill);}
-[data-hl-player] .middle [data-testid="tid_playbar_next_btn"]::after {--hl-icon:var(--hl-i-forward-fill);}
+/* 原写法 .play-btn:has([aria-label="pause"])。Chromium 91 不支持 :has，由 playback.mjs 写入属性。 */
+[data-hl-player] .middle :is(.play-btn,[data-hl-win-role="play"])[data-hl-pausing]::after {--hl-icon:var(--hl-i-pause-fill);}
+[data-hl-player] .middle :is([data-testid="tid_playbar_next_btn"],[data-hl-win-role="next"])::after {--hl-icon:var(--hl-i-forward-fill);}
 
 /* ============ 模式键（原 4–6） ============ */
 .hl-mode::after {--hl-icon:var(--hl-i-shuffle);}

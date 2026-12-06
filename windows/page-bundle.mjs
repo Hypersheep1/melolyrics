@@ -1,6 +1,6 @@
 /**
  * [INPUT]: src/page-source.mjs 提供字体巡检与模块装入。src/page-modules.mjs 提供模块调用。kit/*.css 提供 Windows 图标与客户端圆角样式。client-theme.mjs 提供字体主题。
- * [OUTPUT]: buildPageBundle 生成 windows/page-bundle.js。字体列表留作占位符，由 NativeBridge.cs 在用户机器上填入。pageSource 拼出 host.windows 为真的注入源码。
+ * [OUTPUT]: buildPageBundle 生成 windows/page-bundle.js。字体列表留作占位符，由 NativeBridge.cs 在用户机器上填入。pageSource 拼出 host.windows 为真的注入源码，并附带不依赖 data-testid 的 Windows 封面后备选择器。
  * [POS]: 构建期入口，只由 build.ps1 调用。Node 不随安装包分发。运行期的 CDP 接入在 Launcher.cs 与 NativeBridge.cs。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,6 +13,7 @@ import { installUpdateNotice } from '../src/update-notice.mjs';
 import { installClientTheme } from './client-theme.mjs';
 
 const VERSION = '1.1.2';
+const WINDOWS_COVER = '[data-testid="tid_vinylcover_cover"] img,[class^="VinylCoverContainer_"] [class^="Cover_"] img,.vinyl [class^="Cover_"] img,[class^="VoiceCoverContainer_"] img';
 
 export async function buildPageBundle(version = VERSION) {
   const [iconsCss, radiusCss, clientCss] = await Promise.all(['icons.css', 'radius.css', 'client.css'].map(name =>
@@ -31,7 +32,7 @@ export function pageSource(icons = { miniIcon:'', transport:'', speakers:'' }, b
     ['lyric-motion', lyricMotionCall(), 'hl-motion-style'],
     ['backdrop', backdropCall(), 'hl-backdrop-style'],
   ].map(([name, call, marker]) => '[' + JSON.stringify(name) + ',()=>' + call + ',' + JSON.stringify(marker) + ']');
-  return '(()=>{const host={...' + hostSource + ',windows:true};(' + installModules + ')([' +
+  return '(()=>{const host={...' + hostSource + ',windows:true,cover:' + JSON.stringify(WINDOWS_COVER) + '};(' + installModules + ')([' +
     modules.join(',') + '],' + JSON.stringify(version) + ',' + reportPageFailure + ');window.__hlUpdate?.(' +
     JSON.stringify({ version, state: 'idle', canCheck: false }) + ');})()';
 }

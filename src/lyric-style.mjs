@@ -77,6 +77,7 @@ export function lyricStyle(windows = false) {
        歌词加载失败时的「刷新」键保留。 */
     [data-hl-layout] :is([data-testid="tid_lyricoperator_wrap"],[class^="LyricContribuleTipContainer_"] > .tip,
       [class^="NoLyricContainer_"] :is(.op-bar,.actions)) {display:none!important;}
+    ${windows ? '[data-hl-layout] .lyric-operator {display:none!important;}' : ''}
     [data-hl-layout] [class^="NoLyricContainer_"] .content {justify-content:flex-start;padding-inline:12px;
       color:white;font:700 var(--hl-size)/1.21 ${lyricFont};text-align:start;}
     [data-hl-layout] [class^="NoLyricContainer_"] .content .no-lyric {color:inherit;}

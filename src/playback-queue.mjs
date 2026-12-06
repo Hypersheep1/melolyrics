@@ -2,11 +2,26 @@
  * [INPUT]: host.mjs 提供 React 节点读取。playback.mjs 传入布局状态与全页刷新回调。网易云提供队列按钮、侧栏外壳和 #page_pc_playlist。
  * [OUTPUT]: createPlaybackQueue 开关原生队列，跟踪迟到的挂载与退场。播放页 pageState 为 opened 时才写入 data-hl-queue-frame。点击后 6 秒内持续标记新挂载、无文字且无队列内容的空壳，覆盖首开替换与加载占位。写入右栏几何，对齐队列按钮锚点并校正队列气泡。
  * [POS]: playback.mjs 的队列层。只操作原生侧栏与 body 上的 data-hl-queue-* 状态，样式由 playback-style.mjs 提供。page-modules.mjs 序列化此工厂供页面注入。
- *           Windows CEF 在当前播放列表祖先上标记侧栏作用域。
+ *           Windows CEF 在当前播放列表祖先上标记侧栏作用域，并在缺少 data-testid 时兼容回退查找播放列表按钮。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 export function createPlaybackQueue(host, refreshAll) {
-  const button = '[data-testid="tid_playbar_playlist_btn"]';
+  const button = host.windows
+    ? '[data-testid="tid_playbar_playlist_btn"],[data-hl-win-role="playlist"]'
+    : '[data-testid="tid_playbar_playlist_btn"]';
+  const findNativeButton = page => {
+    const scope = page?.querySelector('.page-footer');
+    if (scope) {
+      const hit = scope.querySelector(button);
+      if (hit) return hit;
+      if (host.windows) {
+        const icon = scope.querySelector('.cmd-icon-playlist,[aria-label="playlist"],[title="播放列表"]');
+        const fallback = icon?.closest('button') || scope.querySelector('[data-log*="btn_pc_minibar_playlist"] button,[data-log*="btn_pc_minibar_playlist"]');
+        if (fallback) return fallback;
+      }
+    }
+    return document.querySelector(button);
+  };
   const shellWatchMs = 6000;
   const frameKeys = ['left','top','width','height'];
   let request, opening = false, closingSheet, timeout, previousShells, watchUntil = 0, openingShell;
@@ -61,7 +76,7 @@ export function createPlaybackQueue(host, refreshAll) {
     }
   }
   function requestOpen(state, open) {
-    const native = state.page?.querySelector('.page-footer ' + button) || document.querySelector(button);
+    const native = findNativeButton(state.page);
     if (open && exitAnimation) {exitAnimation.cancel();exitAnimation=null;}
     request = { open, button: native };
     clearTimeout(timeout);
@@ -113,7 +128,9 @@ export function createPlaybackQueue(host, refreshAll) {
       if (document.body.style.getPropertyValue('--hl-queue-' + key) !== text) document.body.style.setProperty('--hl-queue-' + key, text);
     }
   }
-  const anchorOf = state => state.page?.querySelector('.page-footer .middle[data-hl-modes] > ' + button);
+  const anchorOf = state => host.windows
+    ? state.page?.querySelector('.page-footer .middle[data-hl-modes] > [data-testid="tid_playbar_playlist_btn"],.page-footer .middle[data-hl-modes] > [data-hl-win-role="playlist"]')
+    : state.page?.querySelector('.page-footer .middle[data-hl-modes] > ' + button);
   function restoreAnchor(state) {
     const saved = state.anchor;
     if (!saved) return;
