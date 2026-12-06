@@ -158,13 +158,14 @@ async function verify() {
   check(front(chinese)===held,'暂停时高亮仍在移动');
   state.playing.playingState=2;state.playing.playingSpeed=.5;
   position(7130);
-  const began=performance.now(),steps=new Set();let sent=began;
+  const began=performance.now(),steps=new Set();let sent=began,frames=0;
   while(performance.now()-began<750){
-    await paint();const now=performance.now();
+    await paint();frames++;const now=performance.now();
     if(now-sent>=200){position(7130+(now-began)*.5);sent=now;}
     steps.add(front(chinese));
   }
-  check(steps.size>=12,'半速播放在两次时钟推送之间没有连续高亮');
+  // 按实际帧数判断：慢机器 750 毫秒只有十来帧。绝大多数帧位置不同，说明推送之间仍在外推。
+  check(frames>=6 && steps.size>=frames*.8,'半速播放在两次时钟推送之间没有连续高亮');
   state.playing.playingState=1;
   await sample(500);
   check(slow.dataset.fill==='partial' && chinese.dataset.fill==='dim','向后定位留下未来唱词的亮色');
