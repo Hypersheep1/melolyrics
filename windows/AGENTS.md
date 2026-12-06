@@ -6,7 +6,7 @@ Windows x64 版。C# 原生托盘程序在进程内经 ClientWebSocket 接入网
 
 网易云 Windows 版的网页内核是 CEF 91，不支持 `:has`、独立的 `translate` 属性与 `linear()`。共用模块读取 `host.windows` 分支处理，macOS 行为不得因此改变。Windows 专属的页面改动一律放在 `host.windows` 判断内。
 
-Launcher.cs、NativeBridge.cs、PlayerCorners.cs 与 WindowsUpdater.cs 均按职责拆分为 ≤800 行模块并补齐 L3 头部；仅 ShortcutIntegration.cs 仍待后续改动时补齐 L3 头部。
+Launcher.cs、NativeBridge.cs、PlayerCorners.cs 与 WindowsUpdater.cs 均按职责拆分为 ≤800 行模块并补齐 L3 头部。全部 C# 文件均有 L3 头部。
 
 - `page-bundle.mjs` 构建期入口，只由 build.ps1 调用。复用 src/page-source.mjs 的字体巡检与模块装入，生成 host.windows 为真且带无 data-testid 封面后备选择器的 windows/page-bundle.js。字体列表留作占位符，NativeBridge.cs 运行时填入。
 - `client-theme.mjs` 页面模块。按 NativeBridge 交来的字体列表注册 @font-face，字体栈依次为 SF Pro、Inter、苹方、思源黑体、Segoe UI 与微软雅黑。西文字族限定西文 unicode-range，中文落到中文字族。歌词另注册西文与中文两个 700 字重字族。网易云全部页面统一使用这一组字体栈。注入 kit/ 的圆角与图标样式，并清理已离场节点的 ResizeObserver 监听。

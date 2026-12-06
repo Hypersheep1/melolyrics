@@ -7,7 +7,17 @@ body:
   - type: markdown
     attributes:
       value: |
-        提交前请先看 README 的[已知问题](https://github.com/Hypersheep1/melolyrics#已知问题)。升级后仍显示旧界面时，先用 ⌘Q 退出网易云再重新打开。
+        提交前请先看 README 的[已知问题](https://github.com/Hypersheep1/melolyrics#已知问题)。升级后仍显示旧界面时，先完全退出网易云再重新打开：macOS 按 ⌘Q，Windows 从托盘退出网易云。
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 平台
+      options:
+        - macOS
+        - Windows（安装版）
+        - Windows（免安装版）
+    validations:
+      required: true
   - type: textarea
     id: problem
     attributes:
@@ -37,16 +47,16 @@ body:
     id: netease
     attributes:
       label: 网易云音乐版本
-      description: 在「应用程序」中选中网易云音乐，按 ⌘I 查看。
+      description: macOS 在「应用程序」中选中网易云音乐，按 ⌘I 查看。Windows 右键 cloudmusic.exe ›「属性」›「详细信息」。
       placeholder: 3.1.12
     validations:
       required: true
   - type: input
-    id: macos
+    id: system
     attributes:
-      label: macOS 版本和芯片
-      description: 苹果菜单 ›「关于本机」。
-      placeholder: macOS 15.5，Apple M2
+      label: 系统版本
+      description: macOS 注明芯片（苹果菜单 ›「关于本机」）。Windows 注明显示缩放比例（「设置」›「系统」›「屏幕」）。
+      placeholder: macOS 15.5，Apple M2 / Windows 11 24H2，缩放 125%
     validations:
       required: true
   - type: textarea
@@ -54,7 +64,9 @@ body:
     attributes:
       label: 日志的最后 20 行
       description: |
-        在终端运行 `tail -n 20 ~/Library/Logs/MeloLyrics/watch.log | pbcopy`，日志会复制到剪贴板。粘贴前可以删去其中的用户名。
+        macOS 在终端运行 `tail -n 20 ~/Library/Logs/MeloLyrics/watch.log | pbcopy`，日志会复制到剪贴板。
+        Windows 打开程序目录里的 `MeloLyrics.log`，复制末尾 20 行；程序闪退时一并附上 `MeloLyrics.prev.log`。
+        粘贴前可以删去其中的用户名。
       render: text
   - type: textarea
     id: screenshots
