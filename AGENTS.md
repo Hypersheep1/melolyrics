@@ -33,5 +33,5 @@ CODE_OF_CONDUCT.md - 行为准则，改编自 Contributor Covenant 2.1。举报�
 SECURITY.md - 安全策略。只修复最新版本。漏洞经 GitHub 私密漏洞报告提交。列出调试端口、自动更新与安装脚本三条安全边界。
 .github/ISSUE_TEMPLATE/ - 问题反馈与功能建议表单，关闭空白 Issue。问题反馈字段与 README「反馈问题」一节同步。
 .github/pull_request_template.md - PR 描述模板。检查项与 CONTRIBUTING.md 同步。
-.github/workflows/ci.yml - 推送 main、PR 与手动触发时运行。macOS 机器执行 build.zsh 并跑全部浏览器夹具，失败的夹具重跑一次。Windows 机器执行 build.ps1。两端安装包附在运行产物中。只读仓库，不发布。
+.github/workflows/ci.yml - 推送 main、PR 与手动触发时运行。一台 macOS 机器执行 build.zsh。另 4 台 macOS 机器按耗时分组并行跑浏览器夹具，失败的夹具重跑一次，未分组的夹具判失败。Windows 机器执行 build.ps1。两端安装包附在运行产物中。只读仓库，不发布。
 </config>

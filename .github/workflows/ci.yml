@@ -1,5 +1,6 @@
 # [INPUT]: build.zsh、windows/build.ps1、tests/ 的单元测试与浏览器夹具。GitHub 托管的 macOS 与 Windows 机器。
 # [OUTPUT]: 每次推送 main、每个 PR 与手动触发时，两个平台各跑一遍检查并构建安装包，产物附在本次运行中。
+#           浏览器夹具分 4 组在独立的 macOS 机器上与构建并行，每组单独显示结果。
 # [POS]: 只做验证和构建，不发布、不写仓库。发布仍由维护者手动上传。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 name: CI
@@ -20,7 +21,7 @@ concurrency:
 jobs:
   macos:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -29,21 +30,60 @@ jobs:
       # build.zsh 依次执行语法与单元检查、更新器与接管测试、双架构编译、签名和解压复核。
       - name: 构建 macOS 发布包
         run: ./build.zsh
-      # 计时相关的夹具在共享机器上偶发失败。失败的夹具重跑一次，仍失败才判为失败。
-      - name: 浏览器夹具
-        run: |
-          failed=()
-          for fixture in tests/*.html; do
-            name=$(basename "$fixture" .html)
-            node tests/run-browser.mjs "$name" --motion both --compat both --timeout 240 >/dev/null ||
-              node tests/run-browser.mjs "$name" --motion both --compat both --timeout 240 || failed+=("$name")
-          done
-          if (( ${#failed[@]} )); then echo "失败的夹具：${failed[*]}"; exit 1; fi
       - uses: actions/upload-artifact@v7
         with:
           name: macos
           path: dist/MeloLyrics-*-macOS-universal.zip*
           if-no-files-found: error
+
+  # 夹具只读源码，不依赖构建产物，与构建同时开跑。
+  # 按上次耗时分 4 组，每组约 6 分钟。idle-footer 独占约 12 分钟，按动效偏好拆成两组。
+  # 新增夹具时放进耗时最短的一组。
+  fixtures:
+    runs-on: macos-15
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: idle-footer-default
+            fixtures: idle-footer
+            motion: default
+          - group: idle-footer-reduce
+            fixtures: idle-footer
+            motion: reduce
+          - group: playback
+            fixtures: playback-controls lyric-timing backdrop-frame queue-drag
+            motion: both
+          - group: other
+            fixtures: lyric-browse queue-flash resize-rendering lyric-visibility lyric-focus injection word-emphasis portrait-layout fallback-clip
+            motion: both
+    name: 夹具 (${{ matrix.group }})
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # 分组必须覆盖 tests/ 下全部夹具，漏放的夹具直接判失败。
+      - name: 核对分组
+        if: matrix.group == 'other'
+        run: |
+          listed="idle-footer playback-controls lyric-timing backdrop-frame queue-drag lyric-browse queue-flash resize-rendering lyric-visibility lyric-focus injection word-emphasis portrait-layout fallback-clip"
+          missing=()
+          for fixture in tests/*.html; do
+            name=$(basename "$fixture" .html)
+            [[ " $listed " == *" $name "* ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} )); then echo "未分组的夹具：${missing[*]}"; exit 1; fi
+      # 计时相关的夹具在共享机器上偶发失败。失败的夹具重跑一次，仍失败才判为失败。
+      - name: 浏览器夹具
+        run: |
+          failed=()
+          for name in ${{ matrix.fixtures }}; do
+            node tests/run-browser.mjs "$name" --motion ${{ matrix.motion }} --compat both --timeout 240 >/dev/null ||
+              node tests/run-browser.mjs "$name" --motion ${{ matrix.motion }} --compat both --timeout 240 || failed+=("$name")
+          done
+          if (( ${#failed[@]} )); then echo "失败的夹具：${failed[*]}"; exit 1; fi
 
   windows:
     runs-on: windows-latest
