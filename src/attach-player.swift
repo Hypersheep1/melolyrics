@@ -255,7 +255,7 @@ private func run(_ executable: String, _ arguments: [String]) async throws -> Da
         guard let source = try? String(contentsOf: page, encoding: .utf8) else {
             throw AttachError(description: "缺少页面脚本 " + page.path)
         }
-        var icons = #"{"miniIcon":"","transport":"","speakers":"","windowButtons":""}"#
+        var icons = #"{"miniIcon":"","transport":"","speakers":"","windowButtonsLight":"","windowButtonsDark":""}"#
         let renderer = Process()
         let output = Pipe()
         renderer.executableURL = contents.appendingPathComponent("MacOS/render-symbols")

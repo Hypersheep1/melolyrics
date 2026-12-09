@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   [INPUT]: 播放页渲染器、封面工厂、播放页样式和网易云播放设置接口。
-  [OUTPUT]: 验证进度与歌词定位、翻译与侧栏切换。核对宿主接受或静默拒绝音量后的显示，以及随机与循环键单独移除后的恢复。慢挂载时核对最后一次关闭意图与其他侧栏的原宽度。核对队列上缘与宿主标题栏限制拖窗孔。缺失或失败时清除控件封面，忽略迟到的旧高清请求。验证临时与持续失败下的有限高清重试。系统菜单断线后可再次打开。顶部标签只在指针靠近时显示，网易云的播放器模式键与 mini 键隐藏。纯音乐、暂无歌词与只有署名时歌词键停用并居中封面。窗口按钮有本机图集时按聚焦态取格。验证同页换父层时页脚重新跟随且保留进度时钟。空图集保留原生图标和自定义键的可见标记。
+  [OUTPUT]: 验证进度与歌词定位、翻译与侧栏切换。核对宿主接受或静默拒绝音量后的显示，以及随机与循环键单独移除后的恢复。慢挂载时核对最后一次关闭意图与其他侧栏的原宽度。核对队列上缘与宿主标题栏限制拖窗孔。缺失或失败时清除控件封面，忽略迟到的旧高清请求。验证临时与持续失败下的有限高清重试。系统菜单断线后可再次打开。顶部标签只在指针靠近时显示，网易云的播放器模式键与 mini 键隐藏。纯音乐、暂无歌词与只有署名时歌词键停用并居中封面。窗口按钮有本机图集时按聚焦态取格，并按系统深浅色选用图集。验证同页换父层时页脚重新跟随且保留进度时钟。空图集保留原生图标和自定义键的可见标记。
             核对 Windows 缺少 data-testid 与旧版页脚（bar1）下的封面回退、遮罩图标替换、多余原生按钮隐藏及单行 5 键布局。
             「更多」菜单末尾的版本行随更新状态改变标题和可点状态，点按请求立即检查。歌词字号经系统菜单选择后按比例缩放、保存并通知重排。
   [POS]: 浏览器加载生产控件。测试页面只提供播放器状态与侧栏。
@@ -386,8 +386,10 @@ async function verify() {
   check(getComputedStyle(fullRight.firstElementChild).display === 'none', '全屏顶栏仍显示网易云的播放器模式键');
   fullRight.remove();
   // 有本机窗口按钮图集时，三键贴系统位图：聚焦态取前三格，失焦态取后三格，盖过网易云的内联底色与描边。
+  // 浅色与深色外观各一份图集，按 prefers-color-scheme 选用。
+  const lightAtlas = 'data:image/png;base64,TElHSFQ=', darkAtlas = 'data:image/png;base64,REFSSw==';
   const windowSheet = document.createElement('style');
-  windowSheet.textContent = playbackStyle({miniIcon:'', transport:'', speakers:'', windowButtons:'data:image/png;base64,AA=='});
+  windowSheet.textContent = playbackStyle({miniIcon:'', transport:'', speakers:'', windowButtonsLight:lightAtlas, windowButtonsDark:darkAtlas});
   const controls = document.createElement('div');
   controls.className = 'showVinyPage MacWindowControlContainer_test focused';
   controls.innerHTML = '<span class="icon-container" style="background-color:red;border:1px solid red"></span><span class="icon-container"></span><span class="icon-container"></span>';
@@ -399,6 +401,9 @@ async function verify() {
   const blurredCells = cells();
   check(first.backgroundImage.includes('data:image/png') && first.borderTopWidth === '0px' &&
     String(focusedCells) === '0%,20%,40%' && String(blurredCells) === '60%,80%,100%', '窗口按钮未使用本机系统位图');
+  const darkScheme = matchMedia('(prefers-color-scheme:dark)').matches;
+  const darkRule = [...windowSheet.sheet.cssRules].find(rule => rule.media?.mediaText.includes('dark') && rule.cssText.includes(darkAtlas));
+  check(first.backgroundImage.includes(darkScheme ? darkAtlas : lightAtlas) && darkRule && !darkRule.cssText.includes(lightAtlas), '窗口按钮没有按系统深浅色选用对应图集');
   controls.remove(); windowSheet.remove();
   // 指针靠近标签才显示。进入与离开各用一道边界，伸进顶行的歌词不触发。
   const move = (x,y) => page.dispatchEvent(new PointerEvent('pointermove',{clientX:x,clientY:y,pointerType:'mouse',bubbles:true}));
