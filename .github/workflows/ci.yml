@@ -56,7 +56,7 @@ jobs:
             fixtures: playback-controls lyric-timing backdrop-frame queue-drag
             motion: both
           - group: other
-            fixtures: lyric-browse queue-flash resize-rendering lyric-visibility lyric-focus injection word-emphasis portrait-layout fallback-clip
+            fixtures: lyric-browse queue-flash resize-rendering lyric-visibility lyric-focus injection word-emphasis portrait-layout fallback-clip whats-new
             motion: both
     name: 夹具 (${{ matrix.group }})
     steps:
@@ -68,7 +68,7 @@ jobs:
       - name: 核对分组
         if: matrix.group == 'other'
         run: |
-          listed="idle-footer playback-controls lyric-timing backdrop-frame queue-drag lyric-browse queue-flash resize-rendering lyric-visibility lyric-focus injection word-emphasis portrait-layout fallback-clip"
+          listed="idle-footer playback-controls lyric-timing backdrop-frame queue-drag lyric-browse queue-flash resize-rendering lyric-visibility lyric-focus injection word-emphasis portrait-layout fallback-clip whats-new"
           missing=()
           for fixture in tests/*.html; do
             name=$(basename "$fixture" .html)

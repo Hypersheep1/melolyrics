@@ -2,11 +2,11 @@
  * [INPUT]: page-modules.mjs 提供模块注入调用与失败上报。playback-style.mjs 提供播放页样式函数。resize-guard.mjs、update-notice.mjs 提供页面守卫与版本行。
  * [OUTPUT]: documentSource 用现成 CSS 拼出注入源码，供测试与兼容扫描。bundleSource 拼出带图标占位符的发布源码。applyTypography 与 installModules 供 Windows 构建复用。
  *           字体巡检可见时分批检查 CSSOM，保留以 dolphin 或 dolphin-s 开头的图标字体栈。逐模块记录页内 JS 来源，样式节点记录实际写入的 CSS 来源。
- *           先装入播放控件和歌词，再启用依赖播放时钟的背景。模块异常统一经 reportPageFailure 上报。
+ *           先装入播放控件和歌词，再启用依赖播放时钟的背景。最后装入更新说明，按构建版本决定是否弹出。模块异常统一经 reportPageFailure 上报。
  * [POS]: 只在构建期和测试中运行，不随发布包分发。bundle-page.mjs 写出 Resources/page.js，attach-player 在运行时填入图标后注入网易云。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { backdropCall, hostSource, lyricMotionCall, playbackCall, reportPageFailure } from './page-modules.mjs';
+import { backdropCall, hostSource, lyricMotionCall, playbackCall, reportPageFailure, whatsNewCall } from './page-modules.mjs';
 import { playbackStyle } from './playback-style.mjs';
 import { installResizeGuard } from './resize-guard.mjs';
 import { installUpdateNotice } from './update-notice.mjs';
@@ -170,6 +170,7 @@ function pageSource(cssExpression, version) {
     ['update-notice','('+installUpdateNotice+')()','__hlUpdate'],
     ['lyric-motion',lyricMotionCall(),'hl-motion-style'],
     ['backdrop',backdropCall(),'hl-backdrop-style'],
+    ['whats-new',whatsNewCall(version),'__hlWhatsNew'],
   ].map(([name,call,marker]) => '['+JSON.stringify(name)+',()=>'+call+','+JSON.stringify(marker)+']');
   return '(()=>{const host='+hostSource+';('+installModules+')(['+modules.join(',')+'],'+JSON.stringify(version)+','+reportPageFailure+');})()';
 }

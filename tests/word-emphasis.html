@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   [INPUT]: 用合成 YRC 和播放器时钟驱动生产歌词渲染器及长音绘制。
-  [OUTPUT]: 逐帧检查词界速度、长音起落、光晕、换行与播放状态。光晕只随慢唱出现并随时长增强，慢唱波前与起落连续。
+  [OUTPUT]: 逐帧检查词界速度、长音起落、光晕、换行与播放状态。光晕只随慢唱出现并随时长增强，慢唱波前与起落连续。中文快唱的连续单字连成一段波，波前在起音处加速。
   [POS]: 浏览器读取实际文字排版与渐变。另用尺寸不变的独立逐词层核对零尺寸首帧恢复。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -123,6 +123,19 @@ async function verify() {
   check(Math.max(...speeds)/Math.min(...speeds)<2.5,'慢唱波前逐字冲刺后停顿 '+(Math.max(...speeds)/Math.min(...speeds)).toFixed(2));
   const overlap=love.filter(f=>f.lifts.filter(x=>x>.02 && x<.98).length>=2).length;
   check(overlap>=20,'慢唱字形逐个起跳，没有连成波 '+overlap);
+  // 中文快唱一字一个时标。连续单字共用一段波前，相邻字同时处于升起途中，不再一字一蹦。
+  const quickChinese=[...'我们一起走吧'].map((text,i)=>({at:i*220,duration:210,text}));
+  const flowBox=document.createElement('div');flowBox.className='hl-words';
+  createWordEmphasis(flowBox,quickChinese);
+  check(flowBox.children.length===1 && flowBox.firstElementChild.classList.contains('hl-phrase'),'中文快唱的连续单字没有合成一段');
+  const flow=trace(quickChinese,1320);
+  const flowSpeeds=flow.filter(f=>f.t>=200 && f.t<=1100).map(f=>f.front-flow.find(g=>g.t===f.t-10).front);
+  check(Math.min(...flowSpeeds)>0,'中文快唱波前在字间停顿');
+  // 波前在起音处加速、字中放慢。匀速推进时最快与最慢之比约为 1。
+  const flowRatio=Math.max(...flowSpeeds)/Math.min(...flowSpeeds);
+  check(flowRatio>1.6 && flowRatio<4,'中文快唱波前仍是匀速或忽快忽停 '+flowRatio.toFixed(2));
+  const flowOverlap=flow.filter(f=>f.lifts.filter(x=>x>.02 && x<.98).length>=2).length;
+  check(flowOverlap>=60 && peak(flow)===0,'中文快唱字形逐个起跳或带上了慢唱光晕 '+flowOverlap);
   const front=element=>parseFloat(element.style.getPropertyValue('--hl-front'));
   // 从实际字宽推算词界在整段中的位置。
   function fraction(phrase,offset){
