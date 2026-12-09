@@ -1,0 +1,60 @@
+<!doctype html>
+<!--
+  [INPUT]: src/page-modules.mjs 的 whatsNewCall 生成正式注入源码。页面的 localStorage 记录已读版本。
+  [OUTPUT]: 验证首次打开弹出更新说明、两节条目与「好」键聚焦，点「好」后关闭并记为已读。已读、说明版本不符与重复注入时不弹，Esc 与点遮罩也能关闭。
+  [POS]: 浏览器加载生产模块。每格开始前清空本夹具的已读记录。
+  [PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>更新说明回归</title>
+<pre id="result">正在检查更新说明…</pre>
+<script type="module">
+import { whatsNewCall } from '../src/page-modules.mjs';
+const result = document.querySelector('#result');
+const check = (ok, message) => { if (!ok) throw Error(message); };
+const notes = { version: '9.9.9', added: ['新增一', '新增二'], fixed: ['修复一'] };
+// fresh 为真时清掉模块守卫，模拟新打开的网易云页面。为假时模拟同一页面重复注入。
+function open(version, given = notes, fresh = true) {
+  if (fresh) delete window.__hlWhatsNew;
+  Function('location', whatsNewCall(version, given))({ protocol: 'orpheus:' });
+}
+const dialog = () => document.querySelector('.hl-whats-new [role="dialog"]');
+try {
+  localStorage.removeItem('hl-seen-version');
+  open('9.9.9');
+  const card = dialog();
+  check(card?.querySelector('h2').textContent === 'MeloLyrics 已更新到 9.9.9', '首次打开没有弹出更新说明');
+  check([...card.querySelectorAll('h3')].map(h => h.textContent).join() === '新增,修复' && card.querySelectorAll('li').length === 3, '更新说明的两节条目不完整');
+  const ok = card.querySelector('button');
+  check(document.activeElement === ok && ok.textContent === '好', '「好」键没有获得焦点');
+  const shown = getComputedStyle(document.querySelector('.hl-whats-new'));
+  check(shown.position === 'fixed' && Number(shown.zIndex) > 1e9, '更新说明没有覆盖在页面最上层');
+  open('9.9.9', notes, false);
+  check(document.querySelectorAll('.hl-whats-new').length === 1, '同一页面重复注入后弹出两次');
+  ok.click();
+  check(!document.querySelector('.hl-whats-new') && !document.querySelector('style:last-of-type')?.textContent.includes('hl-whats-new'), '点「好」后没有关闭');
+  check(localStorage.getItem('hl-seen-version') === '9.9.9', '关闭后没有记为已读');
+  open('9.9.9');
+  check(!dialog(), '已读版本再次弹出');
+  localStorage.removeItem('hl-seen-version');
+  open('9.9.9', { ...notes, version: '9.9.8' });
+  check(!dialog(), '说明版本与构建版本不符时仍然弹出');
+  open(null);
+  check(!dialog(), '没有构建版本时仍然弹出');
+  open('9.9.9');
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  check(!dialog() && localStorage.getItem('hl-seen-version') === '9.9.9', 'Esc 没有关闭或没有记为已读');
+  localStorage.removeItem('hl-seen-version');
+  open('9.9.9');
+  document.querySelector('.hl-whats-new').click();
+  check(!dialog(), '点遮罩没有关闭');
+  localStorage.removeItem('hl-seen-version');
+  result.dataset.status = 'passed';
+  result.textContent = '通过：首次弹出，关闭后记为已读，已读与版本不符时不弹';
+} catch (error) {
+  result.dataset.status = 'failed';
+  result.textContent = error.message;
+}
+</script>
+</html>

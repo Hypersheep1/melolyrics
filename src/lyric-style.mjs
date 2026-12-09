@@ -2,6 +2,8 @@
  * [INPUT]: lyric-motion.mjs 标记舞台、歌词行与逐词绘制状态。
  * [OUTPUT]: lyricStyle 返回定制歌词舞台与逐词填色的样式。舞台挂载后隐藏原生歌词与网易云的「求翻译」提示。
  *           暂无歌词、纯音乐与不能滚动的歌词沿用舞台字体与字号，隐藏网易云的歌词工具条、提示与求歌词键。
+ *           逐字字形单独合成。抬升只有约 0.06em，按整像素取整会跳步。
+ *           --hl-size 乘以 playback.mjs 写入的 --hl-lyric-scale，自适应字号的上下限一并缩放。
  *           --hl-defocus 注册为长度，在行上算成绝对值再继承。原句与较小的译文按同一半径模糊。
  * [POS]: 方向和动效偏好只影响对应样式。后备填色保留 Chromium 116 的裁剪前缀。
  *           Windows CEF 使用舞台属性替代 :has，并从设置读取歌词字体。
@@ -12,7 +14,7 @@ export function lyricStyle(windows = false) {
   const staged = windows ? '.area.lyric-mode[data-hl-lyric-stage]' : '.area.lyric-mode:has(> .hl-stage > .hl-lines > .hl-line)';
   const lyricFont = windows ? 'var(--hl-lyrics-font, system-ui, "Microsoft YaHei", sans-serif)' : 'system-ui,"PingFang SC",sans-serif';
   return `
-    [data-hl-layout] {--hl-size:clamp(18px,min(5.12vh,9.2vw),72px);}
+    [data-hl-layout] {--hl-size:calc(clamp(18px,min(5.12vh,9.2vw),72px) * var(--hl-lyric-scale,1));}
     [data-hl-layout] [class^="TrackDisplayContainer_"] {
       position:relative;display:grid;min-height:0;--hl-tab-gap:clamp(4px,1.2vh,12px);grid-template-columns:minmax(0,1fr) auto;
       grid-template-rows:auto minmax(0,1fr);align-items:center;row-gap:var(--hl-tab-gap);}
@@ -28,7 +30,8 @@ export function lyricStyle(windows = false) {
       color:transparent;background-image:linear-gradient(var(--hl-fallback-angle,90deg),white var(--hl-front),#ffffff59 var(--hl-front));-webkit-background-clip:text;background-clip:text;}
     [data-hl-layout] .hl-word[data-fill="partial"]:not([data-drawn]) {background:linear-gradient(var(--hl-fallback-angle,90deg),white var(--lit),transparent var(--lit));-webkit-background-clip:text;background-clip:text;}
     [data-hl-layout] .hl-words > [data-drawn] {color:transparent;}
-    .hl-ink {position:absolute;display:block;white-space:pre;pointer-events:none;}
+    /* 字形抬升只有约 0.06em。不单独合成时位移按整像素取整，一次抬升只走几步，看起来像低帧率。 */
+    .hl-ink {position:absolute;display:block;white-space:pre;pointer-events:none;will-change:transform;}
     :not([data-drawn]) > .hl-ink {display:none;}
     .hl-ink::before {content:attr(data-ink);display:block;color:#ffffff59;
       text-shadow:0 0 var(--hl-halo,0em) rgb(255 255 255 / var(--hl-glow,0));}

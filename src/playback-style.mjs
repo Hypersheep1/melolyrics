@@ -3,10 +3,11 @@
  * [OUTPUT]: 导出 playbackStyle，生成播放页样式，覆盖原生进度条的绘制层。只定位包含队列内容的侧栏。队列规则只认 body[data-hl-queue-frame]，不依赖网易云延迟添加的 vinyl-mode。已标记的队列空壳整体隐藏，宿主背景模糊和阴影不露出。保留原生队列锚点的几何并移出定制布局的焦点顺序。缺少图集时保留原生图标，自定义键显示文字或符号。
  * [POS]: playback.mjs 写入视图状态。顶部标签、翻译键与视图键共用玻璃样式。歌词与队列共用一个滑动选中圆。纵向窗口为封面、标签和底部控件分别留出空间。顶部标签按 data-hl-near 显示。网易云的播放器模式键与 mini 键隐藏，macOS 全屏顶栏 .full-right 里的模式键同样隐藏。
  *        已挂载队列的外壳只在列表矩形内接收点击。左栏控件、标题栏和右下胶囊直接可用，点击列表外不关闭队列。
+ *        macOS 窗口按钮按 prefers-color-scheme 选用浅色或深色系统图集，只有一份时两种外观共用。
  *        Windows CEF 使用可解析的焦点、队列、位移、页脚角色与播放图标状态规则，保留 Windows 原生窗口按钮。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-export function playbackStyle({ miniIcon, transport, speakers, windowButtons, iconsCss, radiusCss }, windows = false) {
+export function playbackStyle({ miniIcon, transport, speakers, windowButtonsLight, windowButtonsDark, iconsCss, radiusCss }, windows = false) {
   // 队列规则只认 playback-queue.mjs 写入的 data-hl-queue-frame（定制布局已挂载且 pageState 为 opened）。
   // 网易云在播放页打开 1 秒后、指针离开顶栏 1 秒后才给 body 加 vinyl-mode，依赖它会让第一次队列露出原生白色侧栏。
   const queueScope = 'body[data-hl-queue-frame]';
@@ -18,9 +19,13 @@ export function playbackStyle({ miniIcon, transport, speakers, windowButtons, ic
   const slider='[class^="VinylPageContainer_"][data-hl-player] .slider-vinyl';
   // render-symbols 用 AppKit 绘出本机系统的关闭、最小化、缩放键，前三格为聚焦态，后三格为失焦态。
   // 有图集时三键直接贴系统位图，随系统版本一致。悬停符号仍由网易云的 SVG 绘制。图集缺失时退回手绘材质。
-  const windowStyle=windowButtons ? `
+  // 浅色与深色各一份，跟随网页的 prefers-color-scheme，即网易云窗口的系统外观。只有一份时两种外观共用。
+  const lightButtons=windowButtonsLight || windowButtonsDark, darkButtons=windowButtonsDark || windowButtonsLight;
+  const windowStyle=lightButtons ? `
     [class*="MacWindowControlContainer_"] .icon-container {border:0!important;box-shadow:none!important;
-      background:url("${windowButtons}") 0% 0 / 600% 100% no-repeat!important;}
+      background:url("${lightButtons}") 0% 0 / 600% 100% no-repeat!important;}
+    @media (prefers-color-scheme:dark) {
+      [class*="MacWindowControlContainer_"] .icon-container {background-image:url("${darkButtons}")!important;}}
     [class*="MacWindowControlContainer_"].focused > .icon-container:nth-child(2) {background-position-x:20%!important;}
     [class*="MacWindowControlContainer_"].focused > .icon-container:nth-child(3) {background-position-x:40%!important;}
     [class*="MacWindowControlContainer_"]:not(.focused) > .icon-container:nth-child(1) {background-position-x:60%!important;}

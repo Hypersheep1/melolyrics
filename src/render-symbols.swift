@@ -1,7 +1,7 @@
 /**
  * [INPUT]: AppKit 提供本机的 SF Symbols 与标题栏的关闭、最小化、缩放键。
  * [OUTPUT]: 向标准输出写入播放、翻译、视图切换、音量、迷你播放器图标和窗口按钮的 PNG 数据 URL。
- *           窗口按钮图集为 6 格：聚焦态与失焦态各 3 键，按深色外观绘制。绘制失败或画不出聚焦态时该项为空字符串，其余图标照常输出。
+ *           窗口按钮按浅色与深色外观各出一份图集，每份 6 格：聚焦态与失焦态各 3 键。绘制失败或画不出聚焦态时该项为空字符串，其余图标照常输出。
  * [POS]: attach-player 在每次客户端会话中调用一次，结果填入 page.js 的图标占位符。网页用各格透明度绘制控件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -82,14 +82,14 @@ private final class ButtonStage: NSWindow {
     @objc(_hasActiveAppearanceForStandardWindowButton:) func hasActiveAppearance(for button: Int) -> Bool { active }
 }
 
-private func windowButtons() throws -> String {
+private func windowButtons(_ appearance: NSAppearance.Name) throws -> String {
     let kinds: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
     let mask: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
     var images: [NSBitmapImageRep] = []
     for active in [true, false] {
         let stage = ButtonStage(contentRect: NSRect(x: 0, y: 0, width: 200, height: 60), styleMask: mask,
                                 backing: .buffered, defer: false)
-        stage.appearance = NSAppearance(named: .darkAqua)
+        stage.appearance = NSAppearance(named: appearance)
         stage.active = active
         for kind in kinds {
             guard let button = stage.standardWindowButton(kind),
@@ -131,7 +131,8 @@ do {
     let output = try ["transport": atlas(controls, trimMargins: true),
                       "speakers": atlas(volume, trimMargins: false),
                       "miniIcon": atlas([("pip.enter", .regular)], trimMargins: true),
-                      "windowButtons": (try? windowButtons()) ?? ""]
+                      "windowButtonsLight": (try? windowButtons(.aqua)) ?? "",
+                      "windowButtonsDark": (try? windowButtons(.darkAqua)) ?? ""]
     FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: output))
 } catch {
     FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))

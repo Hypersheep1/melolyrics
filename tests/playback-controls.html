@@ -1,9 +1,9 @@
 <!doctype html>
 <!--
   [INPUT]: 播放页渲染器、封面工厂、播放页样式和网易云播放设置接口。
-  [OUTPUT]: 验证进度与歌词定位、翻译与侧栏切换。核对宿主接受或静默拒绝音量后的显示，以及随机与循环键单独移除后的恢复。慢挂载时核对最后一次关闭意图与其他侧栏的原宽度。核对队列上缘与宿主标题栏限制拖窗孔。缺失或失败时清除控件封面，忽略迟到的旧高清请求。验证临时与持续失败下的有限高清重试。系统菜单断线后可再次打开。顶部标签只在指针靠近时显示，网易云的播放器模式键与 mini 键隐藏。纯音乐、暂无歌词与只有署名时歌词键停用并居中封面。窗口按钮有本机图集时按聚焦态取格。验证同页换父层时页脚重新跟随且保留进度时钟。空图集保留原生图标和自定义键的可见标记。
+  [OUTPUT]: 验证进度与歌词定位、翻译与侧栏切换。核对宿主接受或静默拒绝音量后的显示，以及随机与循环键单独移除后的恢复。慢挂载时核对最后一次关闭意图与其他侧栏的原宽度。核对队列上缘与宿主标题栏限制拖窗孔。缺失或失败时清除控件封面，忽略迟到的旧高清请求。验证临时与持续失败下的有限高清重试。系统菜单断线后可再次打开。顶部标签只在指针靠近时显示，网易云的播放器模式键与 mini 键隐藏。纯音乐、暂无歌词与只有署名时歌词键停用并居中封面。窗口按钮有本机图集时按聚焦态取格，并按系统深浅色选用图集。验证同页换父层时页脚重新跟随且保留进度时钟。空图集保留原生图标和自定义键的可见标记。
             核对 Windows 缺少 data-testid 与旧版页脚（bar1）下的封面回退、遮罩图标替换、多余原生按钮隐藏及单行 5 键布局。
-            「更多」菜单末尾的版本行随更新状态改变标题和可点状态，点按请求立即检查。
+            「更多」菜单末尾的版本行随更新状态改变标题和可点状态，点按请求立即检查。歌词字号经系统菜单选择后按比例缩放、保存并通知重排。
   [POS]: 浏览器加载生产控件。测试页面只提供播放器状态与侧栏。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -140,7 +140,9 @@ async function verify() {
   };
   const css = playbackStyle({miniIcon:'', transport:'', speakers:''});
   const install = Function('location','localStorage','css','const host='+hostSource+';'+playbackCall());
-  const mount = rules => install({protocol:'orpheus:'}, {getItem:() => null, setItem() {}}, rules);
+  // 读取总是为空，写入只记录，供偏好检查使用。
+  const saved = {};
+  const mount = rules => install({protocol:'orpheus:'}, {getItem:() => null, setItem(key,value) {saved[key]=value;}}, rules);
   const legacy = document.createElement('style');
   legacy.id = 'hl-playback-style';
   legacy.textContent = '.legacy {}';
@@ -352,6 +354,23 @@ async function verify() {
   check(menu.items.at(-1).title==='MeloLyrics 1.0.4 已就绪，退出网易云后自动安装' && menu.items.at(-1).enabled===false,'新版就绪时版本行仍可点按');
   check(query('.hl-actions section').querySelectorAll('.hl-version').length===1,'重复打开菜单后版本行重复');
   window.__hlMenuReply({index:-1});
+  // 歌词字号经系统菜单选择，等比缩放 --hl-size，偏好写入本地并在下次打开时勾选。
+  const sizeIndex=title=>menu.items.findIndex(item=>item.title===title);
+  const probe=document.createElement('i');probe.style.fontSize='var(--hl-size)';query('[data-hl-layout]').append(probe);
+  const lyricFont=()=>parseFloat(getComputedStyle(probe).fontSize),baseSize=lyricFont();
+  summary.click();
+  check(sizeIndex('歌词字号')>0 && menu.items[sizeIndex('歌词字号')].enabled===false && menu.items[sizeIndex('标准')].checked,'更多菜单缺少歌词字号分组');
+  let fontChanges=0;const countFont=()=>fontChanges++;
+  window.addEventListener('hl-lyric-font-change',countFont);
+  window.__hlMenuReply({index:sizeIndex('大')});
+  const largeSize=lyricFont();
+  check(Math.abs(largeSize/baseSize-1.15)<.01 && saved['hl-lyric-size']==='large' && fontChanges===1,'歌词字号没有按比例放大、没有保存或没有触发重排');
+  summary.click();
+  check(menu.items[sizeIndex('大')].checked && !menu.items[sizeIndex('标准')].checked,'菜单没有勾选当前歌词字号');
+  window.__hlMenuReply({index:sizeIndex('标准')});
+  window.removeEventListener('hl-lyric-font-change',countFont);
+  check(lyricFont()===baseSize,'恢复标准字号后字号不一致');
+  probe.remove();
   window.__hlMenuReady(false);
   select.value = oldMode; select.onchange();
   await paint();
@@ -367,8 +386,10 @@ async function verify() {
   check(getComputedStyle(fullRight.firstElementChild).display === 'none', '全屏顶栏仍显示网易云的播放器模式键');
   fullRight.remove();
   // 有本机窗口按钮图集时，三键贴系统位图：聚焦态取前三格，失焦态取后三格，盖过网易云的内联底色与描边。
+  // 浅色与深色外观各一份图集，按 prefers-color-scheme 选用。
+  const lightAtlas = 'data:image/png;base64,TElHSFQ=', darkAtlas = 'data:image/png;base64,REFSSw==';
   const windowSheet = document.createElement('style');
-  windowSheet.textContent = playbackStyle({miniIcon:'', transport:'', speakers:'', windowButtons:'data:image/png;base64,AA=='});
+  windowSheet.textContent = playbackStyle({miniIcon:'', transport:'', speakers:'', windowButtonsLight:lightAtlas, windowButtonsDark:darkAtlas});
   const controls = document.createElement('div');
   controls.className = 'showVinyPage MacWindowControlContainer_test focused';
   controls.innerHTML = '<span class="icon-container" style="background-color:red;border:1px solid red"></span><span class="icon-container"></span><span class="icon-container"></span>';
@@ -380,6 +401,9 @@ async function verify() {
   const blurredCells = cells();
   check(first.backgroundImage.includes('data:image/png') && first.borderTopWidth === '0px' &&
     String(focusedCells) === '0%,20%,40%' && String(blurredCells) === '60%,80%,100%', '窗口按钮未使用本机系统位图');
+  const darkScheme = matchMedia('(prefers-color-scheme:dark)').matches;
+  const darkRule = [...windowSheet.sheet.cssRules].find(rule => rule.media?.mediaText.includes('dark') && rule.cssText.includes(darkAtlas));
+  check(first.backgroundImage.includes(darkScheme ? darkAtlas : lightAtlas) && darkRule && !darkRule.cssText.includes(lightAtlas), '窗口按钮没有按系统深浅色选用对应图集');
   controls.remove(); windowSheet.remove();
   // 指针靠近标签才显示。进入与离开各用一道边界，伸进顶行的歌词不触发。
   const move = (x,y) => page.dispatchEvent(new PointerEvent('pointermove',{clientX:x,clientY:y,pointerType:'mouse',bubbles:true}));

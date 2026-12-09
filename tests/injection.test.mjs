@@ -113,7 +113,7 @@ test('首次注入记录各模块 JS 和样式来源，重注入只标记实际�
     assert.deepEqual([...window.__hlFailures], []);
     assert.deepEqual({ ...window.__hlJsVersions }, {
       'resize-guard': '1.0.5', typography: '1.0.5', playback: '1.0.5',
-      'update-notice': '1.0.5', 'lyric-motion': '1.0.5', backdrop: '1.0.5',
+      'update-notice': '1.0.5', 'lyric-motion': '1.0.5', backdrop: '1.0.5', 'whats-new': '1.0.5',
     });
     const playback = sheets.get('hl-playback-style');
     inject('B', '1.0.6');

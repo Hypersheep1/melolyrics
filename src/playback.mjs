@@ -5,6 +5,7 @@
  *           左栏平移由页面根节点的 --hl-shift 驱动。进度条跟随原生输入并向歌词提供平滑时钟。卸下时仅保留轨道外观。
  *           原版恢复宿主标签属性与队列按钮位移。顶部沿用网易云标签。网页绘制玻璃与选中条，系统菜单按请求返回。顶部标签在指针靠近时显示。
  *           定制播放页每次宿主闲置隐藏只请求恢复一次。同一 store 的订阅共用此上限。
+ *           「更多」菜单提供歌词字号五档，写入 --hl-lyric-scale 与 hl-lyric-size，并派发 hl-lyric-font-change 通知歌词重排。
  * [POS]: page-source.mjs 装配进页面源码，attach-player 注入。再次接管时仅更新相同控件结构的样式。
  *           Windows 按钮图标随原生播放状态更新，并为 .middle 子控件标记后备角色以兼容旧版或缺少 data-testid 的页脚结构。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -38,6 +39,12 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
   let preferred;
   try { preferred = localStorage.getItem('hl-playback-layout'); } catch {}
   if (!['wide','portrait','original'].includes(preferred)) preferred = 'auto';
+  // 歌词字号只缩放 --hl-size，自适应的上下限随之等比缩放。
+  const lyricSizes=[['更小','smaller',.7],['小','small',.85],['标准','default',1],['大','large',1.15],['特大','huge',1.3]];
+  let lyricSize;
+  try { lyricSize = localStorage.getItem('hl-lyric-size'); } catch {}
+  if (!lyricSizes.some(([,value])=>value===lyricSize)) lyricSize = 'default';
+  const lyricScale = () => String(lyricSizes.find(([,value])=>value===lyricSize)[2]);
   let lyricsShown = true;
   try { lyricsShown = localStorage.getItem('hl-lyrics') !== 'off'; } catch {}
 
@@ -287,7 +294,26 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
         list.append(option);
         return [option,value];
       });
-      details.ontoggle=()=>{for(const [option,value] of layouts) option.setAttribute('aria-checked',String(preferred===value));};
+      list.append(document.createElement('hr'));
+      const sizeTitle=document.createElement('button');
+      sizeTitle.type='button';sizeTitle.textContent='歌词字号';sizeTitle.disabled=true;
+      list.append(sizeTitle);
+      const sizes=lyricSizes.map(([label,value])=>{
+        const option=document.createElement('button');
+        option.type='button';option.textContent=label;option.setAttribute('role','menuitemradio');
+        option.onclick=()=>{
+          details.open=false;lyricSize=value;
+          try { localStorage.setItem('hl-lyric-size',value); } catch {}
+          for (const element of mounts.keys()) element.style.setProperty('--hl-lyric-scale',lyricScale());
+          window.dispatchEvent(new Event('hl-lyric-font-change'));
+        };
+        list.append(option);
+        return [option,value];
+      });
+      details.ontoggle=()=>{
+        for(const [option,value] of layouts) option.setAttribute('aria-checked',String(preferred===value));
+        for(const [option,value] of sizes) option.setAttribute('aria-checked',String(lyricSize===value));
+      };
       details.onkeydown=e=>{if(e.key==='Escape'){details.open=false;summary.focus();}};
       details.onfocusout=e=>{if(!details.contains(e.relatedTarget)) details.open=false;};
       // 菜单助手就绪时使用系统菜单。
@@ -695,6 +721,7 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
         return tabsShown && state.tabs ? [state.tabs] : [];
       });
       mounts.set(layout,state);
+      layout.style.setProperty('--hl-lyric-scale',lyricScale());
     }
     if (state.art.parentNode !== layout) layout.insertBefore(state.art,layout.querySelector(':scope > .display'));
     if (tabs && state.select.parentNode !== tabs.parentNode) tabs.after(state.select);
@@ -708,6 +735,7 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
   }
   function unmount(layout,item) {
     item.unsubscribe?.();
+    layout.style.removeProperty('--hl-lyric-scale');
     playlist.restoreAnchor(item);
     item.tabTracker?.dispose();
     item.reveal?.dispose();

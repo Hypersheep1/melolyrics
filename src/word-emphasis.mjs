@@ -2,6 +2,7 @@
  * [INPUT]: lyric-motion.mjs 传入原文片段、逐词时标和播放位置。仅有行时标时传入行起点。
  * [OUTPUT]: createWordEmphasis 返回当前行的填色与字形绘制函数。只有慢唱段发光，实唱越久光晕越强。
  * [POS]: 原文决定换行和字距。容器有尺寸后才缓存测量。连续波前决定颜色，独立的起落曲线决定字形姿态。慢唱段相邻字重叠升起，形成连续的波。
+ *        中日韩快唱的连续单字合成一段：波前在每个字的起音处加速、字中放慢，字形快起软落并轻微回弹，唱得越久抬得越高。
  *        字素取末项使用 Chromium 91 支持的数组索引。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,6 +10,8 @@ export function createWordEmphasis(layer, parts, lineStart, solidInk=false) {
   const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
   const clamp=x=>Math.max(0,Math.min(1,x));
   function ease(x) { const t=clamp(x); return t*t*(3-2*t); }
+  // 快起软落，末尾约 3% 回弹。中日韩快唱用它给每个字一个起音。
+  function attack(x) { const t=clamp(x)-1; return 1+1.9*t*t*t+.9*t*t; }
   if(!parts.length) {
     // 只有行时标时，整行按真实起点渐亮。暂停、恢复和回拖使用同一个时间。
     let previous;
@@ -21,6 +24,7 @@ export function createWordEmphasis(layer, parts, lineStart, solidInk=false) {
   }
   const segmenter=!reduced && typeof Intl.Segmenter==='function' && new Intl.Segmenter();
   const runs=[];
+  const cjkOnly=/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{P}\p{Z}]+$/u;
 
   // 录屏长音在前段展开，最后的元音或尾字留出收音时间。
   function colorPhase(i,n,stretch) {
@@ -38,9 +42,11 @@ export function createWordEmphasis(layer, parts, lineStart, solidInk=false) {
       else node.style.setProperty('--hl-ink-alpha',alpha);
     }
   }
-  function makeRun(segments,slow) {
+  // kind 取 slow、flow 或 word。slow 与 flow 共用一段原文和波前，只有 slow 发光。
+  function makeRun(segments,kind) {
+    const slow=kind==='slow',flow=kind==='flow',wave=kind!=='word';
     const span=document.createElement('span');
-    span.className=slow?'hl-phrase':'hl-word';
+    span.className=wave?'hl-phrase':'hl-word';
     span.textContent=segments.map(p=>p.text).join('');
     layer.append(span);
     const start=segments[0].at,last=segments[segments.length-1],end=last.at+Math.max(1,last.duration);
@@ -68,13 +74,15 @@ export function createWordEmphasis(layer, parts, lineStart, solidInk=false) {
       const letters=glyphs.filter(g=>g.text.trim());
       const sustained=duration>=650 && letters.length>1 && duration/letters.length>=125;
       const stretch=ease((duration-1050)/2300);
-      // 慢唱段每个字升起约 2.4 个字距，与相邻字重叠，整词连成一道波。快词保持 165 毫秒的短促起跳。
-      const rise=slow ? Math.max(165,Math.min(560,2.4*duration/Math.max(1,letters.length))) : Math.min(165,duration*.45);
+      // 连唱段每个字升起约 2.4 个字距，与相邻字重叠，整句连成一道波。独立快词保持 165 毫秒的短促起跳。
+      // 中日韩快唱只重叠约 1.5 个字，每个字保留自己的起音。
+      const rise=flow ? Math.max(165,Math.min(450,1.5*duration/Math.max(1,letters.length))) :
+        wave ? Math.max(165,Math.min(560,2.4*duration/Math.max(1,letters.length))) : Math.min(165,duration*.45);
       letters.forEach((g,i)=>{
         const s=letters.length>1?i/(letters.length-1):0;
         const phase=sustained ? colorPhase(i,letters.length,stretch) : .78*(i+.3)/letters.length;
         g.litAt=part.at+duration*phase;
-        g.riseAt=slow ? Math.max(part.at,g.litAt-rise/2) : g.litAt;
+        g.riseAt=flow ? Math.max(part.at,g.litAt-rise*.35) : wave ? Math.max(part.at,g.litAt-rise/2) : g.litAt;
         const delay=.86*s+(s*(.42+.16*s)-.86*s)*stretch;
         g.liftAt=part.at+(sustained?duration*delay:0);
       });
@@ -83,7 +91,9 @@ export function createWordEmphasis(layer, parts, lineStart, solidInk=false) {
       const growth=accent ? .10+.065*ease((duration/Math.max(1,letters.length)-180)/470) : 0;
       // 光晕只属于慢唱段，强度与实唱时长成正比：450 毫秒起亮，2450 毫秒到顶。
       const glow=slow ? clamp((part.duration-450)/2000) : 0;
-      return {at:part.at,duration,glyphs,letters,sustained,growth,glow,rise};
+      // 唱得越久抬得越高：150 毫秒取 0.8 倍，600 毫秒及以上取 1.15 倍。
+      const height=flow ? .8+.35*clamp((duration-150)/450) : 1;
+      return {at:part.at,duration,glyphs,letters,sustained,growth,glow,rise,height};
     });
     const finish=Math.max(end,...words.flatMap(w=>w.letters.map(g=>Math.max(g.liftAt+w.duration*.82,g.riseAt+w.rise))));
     let times=[],positions=[],speeds=[],interval=0,previous,runWidth=0,featherWidth=0;
@@ -132,7 +142,10 @@ export function createWordEmphasis(layer, parts, lineStart, solidInk=false) {
         if(!i || i===positions.length-1) return 0;
         const a=times[i]-times[i-1],b=times[i+1]-times[i];
         const left=(x-positions[i-1])/a,right=(positions[i+1]-x)/b;
-        return left>0 && right>0 ? 3*(a+b)/((a+2*b)/left+(2*a+b)/right) : 0;
+        if(!(left>0 && right>0)) return 0;
+        const tangent=3*(a+b)/((a+2*b)/left+(2*a+b)/right);
+        // 中日韩快唱在每个字的起音处加速 1.5 倍，字中放慢。上限 3 倍邻段斜率，保持单调不回退。
+        return flow ? Math.min(1.5*tangent,3*Math.min(left,right)) : tangent;
       });
       return ()=>{
         span.style.setProperty('--hl-run-width',total+'px');
@@ -203,10 +216,10 @@ export function createWordEmphasis(layer, parts, lineStart, solidInk=false) {
         const age=(time-g.liftAt)/w.duration;
         const envelope=w.growth || w.glow ? ease(age/.40)*(1-ease((age-.43)/.39)) : 0;
         const swell=w.growth ? envelope : 0;
-        const lifted=ease((time-g.riseAt)/w.rise);
+        const lifted=(flow ? attack : ease)((time-g.riseAt)/w.rise);
         if(g.lift===lifted && g.envelope===envelope) continue;
         g.lift=lifted;g.envelope=envelope;
-        const y=-(.063*lifted+.016*swell),scale=1+w.growth*swell;
+        const y=-(.063*w.height*lifted+.016*swell),scale=1+w.growth*swell;
         const transform='translateY('+y.toFixed(4)+'em) scale('+scale.toFixed(4)+')';
         if(g.pose!==transform) {g.pose=transform;g.ink.style.transform=transform;}
         if(!w.glow) continue;
@@ -233,8 +246,10 @@ export function createWordEmphasis(layer, parts, lineStart, solidInk=false) {
     const phrase=parts.slice(start,end);
     const slow=!reduced && phrase.some((p,i)=>p.duration>=650 ||
       (i>0 && Math.min(p.duration,phrase[i-1].duration)>=300 && p.at+p.duration-phrase[i-1].at>=800));
-    if(slow) runs.push(makeRun(phrase,true));
-    else for(const part of phrase) runs.push(makeRun([part],false));
+    // 中日韩歌词通常一字一个时标。快唱的连续单字合成一段，否则每个字各自起跳，读起来一字一蹦。
+    const flow=!slow && !reduced && phrase.length>1 && phrase.every(p=>cjkOnly.test(p.text));
+    if(slow || flow) runs.push(makeRun(phrase,slow?'slow':'flow'));
+    else for(const part of phrase) runs.push(makeRun([part],'word'));
     start=end;
   }
   let measuredWidth,measuredHeight,measuredFonts;

@@ -6,7 +6,7 @@
 
 https://github.com/user-attachments/assets/9e700af2-9f75-4313-8231-b04e62ad51b6
 
-- **逐词歌词。** 随演唱逐字点亮，慢唱时字词依次抬起并发光，换行时整行上移回弹。
+- **逐词歌词。** 随演唱逐字点亮，字词连成波浪依次抬起，慢唱时发光，换行时整行上移回弹。歌词字号可在歌名旁的「更多」菜单中调为更小、小、标准、大或特大。
 - **专辑色背景。** 背景从封面取色并持续流动，有节拍数据时随鼓点轻轻起伏。
 - **播放控件。** 进度条连续前进，点击歌词即可定位。右下角在歌词、播放队列和居中封面之间切换，纯音乐和暂无歌词的歌曲直接居中封面。网易云的原版按钮全部隐藏。
 - **统一字体。** macOS 使用苹方与 SF Pro。Windows 本机装有 SF Pro 和苹方时优先使用，否则使用开源的 Inter 与思源黑体，本机没有时自动下载。
@@ -24,9 +24,9 @@ https://github.com/user-attachments/assets/9e700af2-9f75-4313-8231-b04e62ad51b6
 
 | 平台 | 文件 |
 |---|---|
-| macOS 14+（Apple Silicon / Intel） | `MeloLyrics-1.1.3-macOS-universal.zip` |
-| Windows 10 / 11 x64 安装版 | `MeloLyrics-1.1.3-x64-Setup.exe` |
-| Windows 10 / 11 x64 免安装版 | `MeloLyrics-1.1.3-x64-Portable.zip` |
+| macOS 14+（Apple Silicon / Intel） | `MeloLyrics-1.1.4-macOS-universal.zip` |
+| Windows 10 / 11 x64 安装版 | `MeloLyrics-1.1.4-x64-Setup.exe` |
+| Windows 10 / 11 x64 免安装版 | `MeloLyrics-1.1.4-x64-Portable.zip` |
 
 校验值见同名 `.sha256`（macOS）和 `SHA256SUMS.txt`（Windows）。
 

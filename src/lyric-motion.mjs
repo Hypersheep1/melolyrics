@@ -2,7 +2,7 @@
  * [INPUT]: lyric-style.mjs 提供舞台样式。host.mjs 提供宿主适配表。网易云提供歌词、播放时钟、载入状态和 YRC 字词时间戳。word-emphasis.mjs 提供整行填色。
  * [OUTPUT]: installLyricMotion 接收逐词工厂、宿主适配表、样式函数与失败上报。帧异常上报，重复失败按半秒重试。挂载逐词填色与错峰抬升的歌词。前奏保留键盘入口。焦点离开舞台时开始回位。点击即定位，停滚 1.5 秒后自动跟随当前行。向背景提供逐曲节拍所用的播放时钟。恢复播放时重设外推起点。暂停时容许滑块量化误差，主动拖动直接读取滑块。
  * [POS]: 播放页按帧绘制，歌词淡出后在暂停时跳过逐词绘制，离开后每半秒探测一次，窗口隐藏期间照常探测。逐词记录按原文与最近的原生行配对。希腊语两种小写 sigma 使用同一匹配键。播放时钟决定选中行。仅排版时读取舞台高度。点击与双向回位共用弹簧曲线。
- *           Windows 记录舞台是否有歌词，字体设置改变时重新测量字形。点击歌词不保留焦点，换行时移走舞台内的焦点，避免 CEF 91 显示焦点框。
+ *           收到 hl-lyric-font-change 时重新测量字形，来源为 Windows 字体设置与歌词字号菜单。Windows 记录舞台是否有歌词。点击歌词不保留焦点，换行时移走舞台内的焦点，避免 CEF 91 显示焦点框。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { createHostAdapter } from './host.mjs';
@@ -252,7 +252,8 @@ export function installLyricMotion(createWordEmphasis, host = createHostAdapter(
   }
   let inkRevision=0;
   document.fonts?.addEventListener('loadingdone',()=>{inkRevision++;geometryDirty=true;fitVisibleHighlight();});
-  if(host.windows) window.addEventListener('hl-lyric-font-change',()=>{
+  // Windows 换用下载的字体、用户调整歌词字号时，重新测量字形与行高。
+  window.addEventListener('hl-lyric-font-change',()=>{
     inkRevision++;
     geometryDirty=true;
     fitVisibleHighlight();

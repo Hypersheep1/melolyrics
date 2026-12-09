@@ -21,7 +21,7 @@ dist/ - 构建脚本生成含部署与卸载命令的通用 ZIP 和 SHA-256 校�
 </directory>
 
 <config>
-src/Info.plist - 定义应用标识、版本和最低系统版本。构建脚本由此读取发布参数。用文本替换改版本号，PlistBuddy 写回会丢掉 L3 注释。
+src/Info.plist - 定义应用标识、版本和最低系统版本。构建脚本由此读取发布参数。用文本替换改版本号，PlistBuddy 写回会丢掉 L3 注释。改版本号时同步 windows/page-bundle.mjs、windows/build.ps1、windows/app.manifest 与 src/release-notes.mjs，tests/whats-new.test.mjs 校验更新说明与两端版本一致。
 build.zsh - 需要 Node.js 22+：执行语法和单元检查，生成 Resources/page.js。用假发布源运行更新器测试，用虚拟时钟运行接管测试。编译两个架构，签名应用，验证解压后的发布包。五个助手均以 macOS 14 为最低目标。发布包另含只有注释的 Resources/apply-fonts.mjs，让 1.0.3 至 1.1.0 的更新器接受新包，不能删除。
 Install.command - 解压后双击部署。用户放行一次后，脚本解除应用与卸载命令的下载隔离。复用 single-dock 选取唯一的官方网易云目录，再退出重开。不需要 Node.js，不联网。发布包内文件名只用 ASCII，部分解压工具会把中文文件名解成乱码。
 Uninstall.command - 双击清理用户部署，保留原有网易云 Dock 位置。旧版下载的 Node 运行时一并删除。运行 single-dock 前解除应用的下载隔离。仓库源码中没有应用时，与 Install.command 一样经 build.zsh 构建。
