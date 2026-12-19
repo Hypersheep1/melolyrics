@@ -1,6 +1,7 @@
 /**
  * [INPUT]: host.mjs 提供 React 节点读取。playback.mjs 传入布局状态与全页刷新回调。网易云提供队列按钮、侧栏外壳和 #page_pc_playlist。
- * [OUTPUT]: createPlaybackQueue 开关原生队列，跟踪迟到的挂载与退场。播放页 pageState 为 opened 时才写入 data-hl-queue-frame。点击后 6 秒内持续标记新挂载、无文字且无队列内容的空壳，覆盖首开替换与加载占位。写入右栏几何，对齐队列按钮锚点并校正队列气泡。
+ * [OUTPUT]: createPlaybackQueue 开关原生队列，跟踪迟到的挂载与退场。播放页 pageState 为 opened 时才写入 data-hl-queue-frame，这是队列能否嵌入的唯一判断。
+ *           已嵌入的侧栏不露出时标记 data-hl-queue-held：滑向评论区时为 scroll，保留几何并淡出；播放页收起时为 close，立即藏起并一并关闭。点击后 6 秒内持续标记新挂载、无文字且无队列内容的空壳，覆盖首开替换与加载占位。写入右栏几何，对齐队列按钮锚点并校正队列气泡。
  * [POS]: playback.mjs 的队列层。只操作原生侧栏与 body 上的 data-hl-queue-* 状态，样式由 playback-style.mjs 提供。page-modules.mjs 序列化此工厂供页面注入。
  *           Windows CEF 在当前播放列表祖先上标记侧栏作用域，并在缺少 data-testid 时兼容回退查找播放列表按钮。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -25,7 +26,7 @@ export function createPlaybackQueue(host, refreshAll) {
   const shellWatchMs = 6000;
   const frameKeys = ['left','top','width','height'];
   let request, opening = false, closingSheet, timeout, previousShells, watchUntil = 0, openingShell;
-  let marked = [], exitAnimation;
+  let marked = [], exitAnimation, held;
   const sheet = () => document.getElementById('page_pc_playlist');
   const shown = node => Boolean(node && node !== closingSheet && !node.closest('.cmd-sidesheet-inner[class*="content_hide"]'));
   const isOpen = () => request?.open ?? shown(sheet());
@@ -97,6 +98,8 @@ export function createPlaybackQueue(host, refreshAll) {
     watchUntil = 0;
   }
   function observe(records, original) {
+    // 藏起的队列关闭后撤标。网易云可能复用外壳，留着标记会让首页再开的播放列表看不见。
+    if (held && (!held.isConnected || !held.contains(sheet()))) releaseSheet();
     if (openingShell && (!openingShell.isConnected || !pendingShell(openingShell) || original)) clearShell();
     if (!previousShells) return;
     if (original || shown(sheet()) || performance.now() > watchUntil) { stopWatching(); return; }
@@ -106,13 +109,41 @@ export function createPlaybackQueue(host, refreshAll) {
   }
 
   // ============ 几何 ============
+  // 队列借用网易云全局的右侧栏（挂在 body 下），只靠样式嵌进播放页右栏。
+  // 「能否嵌入」只在这里判断：定制布局已挂载、播放页 pageState 为 opened。结果写入 data-hl-queue-frame，样式只认它。
+  // 两处条件不一致时侧栏会半套样式：遮罩放行点击，外壳却不再裁剪，整窗无法点击。
+  // 嵌入后「是否露出」另行判断：歌曲页在场景上不是评论区，且占满窗口。不露出时外壳标记 data-hl-queue-held。
+  // held 取 scroll 时保留嵌入几何并淡出，取 close 时立即藏起（嵌入几何已撤，淡出会露出原生侧栏）。
+  function holdSheet(root, mode) {
+    if (held !== root) releaseSheet();
+    held = root;
+    if (held.getAttribute('data-hl-queue-held') !== mode) held.setAttribute('data-hl-queue-held', mode);
+  }
+  function releaseSheet() {
+    held?.removeAttribute('data-hl-queue-held');
+    held = null;
+  }
+  // 已嵌入的侧栏不回落成网易云原样的侧栏。
+  // 开始滑向评论区时淡出，滚回后淡入原位。播放页收起时立即藏起并一并关闭，不留在首页。
+  function keepEmbedded(framed, inPage, opened) {
+    if (held && (!held.isConnected || !held.contains(sheet()))) releaseSheet();
+    const node = sheet(), root = node?.closest('.cmd-sidesheet');
+    if (framed && inPage) { releaseSheet(); return; }
+    if (!root || (held !== root && !document.body.hasAttribute('data-hl-queue-frame'))) return;
+    holdSheet(root, framed ? 'scroll' : 'close');
+    if (!opened && shown(node) && closeSheet(node)) closingSheet = node;
+  }
   function placeFrame(state) {
     // 侧栏挂在 body 下。按右栏（标签与歌词）实际矩形写入几何，宽窄布局通用。
     const column = state.page?.querySelector('[data-hl-layout] [class^="TrackDisplayContainer_"]');
     // pageState 是网易云自己的播放页状态。缺少该字段的宿主按已打开处理。
     const pageState = state.store?.getState()['page:vinylPage']?.pageState;
-    const visible = state.page?.dataset.hlPlayer && column?.offsetWidth && (!pageState || pageState === 'opened');
-    document.body.toggleAttribute('data-hl-queue-frame', Boolean(visible));
+    const opened = !pageState || pageState === 'opened';
+    const visible = Boolean(state.page?.dataset.hlPlayer && column?.offsetWidth && opened);
+    // 网易云开始滑向评论区时立即把场景标为 comment。占满窗口的回报要等滑动动画结束，只作后备。
+    const inPage = state.page?.dataset.hlScene !== 'comment' && state.page?.hasAttribute('data-hl-covered');
+    keepEmbedded(visible, inPage, opened);
+    document.body.toggleAttribute('data-hl-queue-frame', visible);
     if(host.windows) {
       const node = visible && sheet();
       const next = [node && node.closest('.cmd-sidesheet'),node && node.closest('[class*="SideSheetWrapper_"]')].filter(Boolean);
@@ -187,6 +218,7 @@ export function createPlaybackQueue(host, refreshAll) {
     finish();
     stopWatching();
     clearShell();
+    releaseSheet();
     for(const element of marked) element.removeAttribute('data-hl-win-queue');
     marked = [];
     document.body.removeAttribute('data-hl-queue-frame');

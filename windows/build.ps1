@@ -1,8 +1,8 @@
 param(
     [Parameter(Mandatory=$false)][string]$NodeExe = 'node',
     [Parameter(Mandatory=$false)][string]$FontsDir = '',
-    [Parameter(Mandatory=$false)][string]$Version = '1.1.4',
-    [Parameter(Mandatory=$false)][string]$FileVersion = '1.1.4.0',
+    [Parameter(Mandatory=$false)][string]$Version = '1.1.5',
+    [Parameter(Mandatory=$false)][string]$FileVersion = '1.1.5.0',
     [Parameter(Mandatory=$true)][string]$Destination
 )
 $ErrorActionPreference = 'Stop'

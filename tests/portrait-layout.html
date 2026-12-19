@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   [INPUT]: 播放页、封面工厂、歌词渲染器及播放页样式。
-  [OUTPUT]: 检查窄窗和中等宽度纵向窗口的控件边界与点击命中。原版保留宿主队列位移、标签属性与键盘行为。验证定制队列接管焦点与极矮视口的队列高度。
+  [OUTPUT]: 检查窄窗和中等宽度纵向窗口的控件边界与点击命中。队列框等歌曲页占满窗口的异步回报后再核对。原版保留宿主队列位移、标签属性与键盘行为。验证定制队列接管焦点与极矮视口的队列高度。
   [POS]: 在四种独立视口内渲染歌曲页并往返原版布局。
   [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -101,6 +101,8 @@ async function verify(width, height) {
     query('.hl-actions summary').click();
     const original = [...doc.querySelectorAll('.hl-actions button')].find(b=>b.textContent==='网易云原版');
     check(inside(rect('.hl-actions section')) && hit(original),'更多菜单或网易云原版键被遮挡');
+    // 歌曲页是否占满窗口由 IntersectionObserver 异步回报，窗口尺寸稳定后才重算队列框。
+    for (let i=0;i<60 && !doc.body.hasAttribute('data-hl-queue-frame');i++) await paint();
     check(anchor.style.translate!=='3px 4px' && doc.body.hasAttribute('data-hl-queue-frame'),'P01 定制队列未接管');
     query('.hl-view-queue').click();
     check(query('[data-hl-player]').dataset.hlView==='queue','M1 队列请求未立即选中队列视图');

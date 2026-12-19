@@ -53,7 +53,7 @@ jobs:
             fixtures: idle-footer
             motion: reduce
           - group: playback
-            fixtures: playback-controls lyric-timing backdrop-frame queue-drag
+            fixtures: playback-controls lyric-timing backdrop-frame queue-drag queue-scope
             motion: both
           - group: other
             fixtures: lyric-browse queue-flash resize-rendering lyric-visibility lyric-focus injection word-emphasis portrait-layout fallback-clip whats-new
@@ -68,7 +68,7 @@ jobs:
       - name: 核对分组
         if: matrix.group == 'other'
         run: |
-          listed="idle-footer playback-controls lyric-timing backdrop-frame queue-drag lyric-browse queue-flash resize-rendering lyric-visibility lyric-focus injection word-emphasis portrait-layout fallback-clip whats-new"
+          listed="idle-footer playback-controls lyric-timing backdrop-frame queue-drag queue-scope lyric-browse queue-flash resize-rendering lyric-visibility lyric-focus injection word-emphasis portrait-layout fallback-clip whats-new"
           missing=()
           for fixture in tests/*.html; do
             name=$(basename "$fixture" .html)

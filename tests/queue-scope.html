@@ -1,0 +1,157 @@
+<!doctype html>
+<!--
+  [INPUT]: 回环运行器提供正式注入源码。假宿主提供整窗覆盖的右侧栏、可滚到评论区的播放页和可改写 pageState 的 store。
+  [OUTPUT]: 验证队列嵌入只在播放页打开时成立。网易云一开始滑向评论区，队列立即淡出且不拦截点击，滑回淡入。歌曲页不再占满窗口时同样藏起，滚回后原样恢复。
+            收起播放页时队列一并关闭，不留在首页。首页随后打开的原生侧栏不受影响，复用同一外壳时也能显示。
+  [POS]: 使用浏览器实际样式、滚动与命中测试。宿主侧栏按网易云结构覆盖整窗，遮罩点击即关闭。
+  [PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>队列作用域回归</title>
+<style>
+body {margin:0;background:#161921;}
+main {position:fixed;inset:0;overflow-y:auto;}
+.CommentTabContainer_fixture {height:900px;padding-top:40px;color:white;}
+.CommentTabContainer_fixture button {display:block;margin:200px auto 0;width:160px;height:48px;}
+/* 网易云的侧栏外壳覆盖整窗，遮罩接收点击并关闭侧栏。 */
+.cmd-sidesheet {position:fixed;inset:0;z-index:2000;}
+.cmd-sidesheet-mask {position:absolute;inset:0;}
+.cmd-sidesheet-inner {position:absolute;right:0;top:0;width:300px;height:100%;background:#eee;}
+</style>
+<main class="VinylPageContainer_fixture">
+  <div><section class="VinylPageLayoutContainer_fixture">
+    <div class="display"><div class="TrackTitleContainer_fixture"><div class="title">曲目</div></div>
+      <div class="TrackDisplayContainer_fixture"><ul class="tab-group"><li class="tab active">歌词</li></ul></div>
+    </div>
+  </section></div>
+  <div class="CommentTabContainer_fixture"><button id="comment">评论区按钮</button></div>
+  <footer class="page-footer"><div class="middle"><button class="play-btn">播放</button><button data-testid="tid_playbar_playlist_btn">队列</button></div></footer>
+</main>
+<pre id="result">正在检查队列作用域…</pre>
+<script type="module">
+import source from './injection-source.mjs';
+const result=document.querySelector('#result');
+const query=selector=>document.querySelector(selector);
+const page=query('main');
+const paint=()=>new Promise(requestAnimationFrame);
+const check=(ok,message)=>{if(!ok) throw Error(message);};
+async function until(predicate,ms=2000) {
+  const deadline=performance.now()+ms;
+  while(!predicate() && performance.now()<deadline) await paint();
+  return Boolean(predicate());
+}
+// ============ 假宿主 ============
+const listeners=new Set();
+const snapshot={playing:{playingState:1,playingMode:'playOrder',playingVolume:.3},'page:vinylPage':{pageState:'opened'}};
+function setScene(patch) {
+  snapshot['page:vinylPage']={...snapshot['page:vinylPage'],...patch};
+  for(const listener of listeners) listener();
+}
+const setPageState=pageState=>setScene({pageState});
+let opens=0,closes=0,reuse=false,root;
+function mountContent(target) {
+  const content=document.createElement('div');
+  content.id='page_pc_playlist';
+  content.textContent='队列内容';
+  const close=()=>{
+    closes++;
+    const inner=target.querySelector('.cmd-sidesheet-inner');
+    inner.classList.add('content_hide');
+    // reuse：网易云复用外壳，只卸下内容。
+    setTimeout(()=>{ if(reuse) {inner.classList.remove('content_hide');content.remove();} else target.parentElement.remove(); },190);
+  };
+  content.__reactFiberTest={memoizedProps:{onCancel:close,onClose:close}};
+  target.querySelector('.cmd-sidesheet-inner').append(content);
+  target.querySelector('.cmd-sidesheet-mask').onmousedown=close;
+}
+function nativeOpen() {
+  opens++;
+  setTimeout(()=>{
+    if(reuse && root?.isConnected) { mountContent(root); return; }
+    const wrapper=document.createElement('div');
+    wrapper.className='SideSheetWrapper_fixture';
+    wrapper.innerHTML='<div class="cmd-sidesheet cmd-sidesheet-right"><div class="cmd-sidesheet-mask"></div><div class="cmd-sidesheet-inner"></div></div>';
+    document.body.append(wrapper);
+    root=wrapper.firstChild;
+    mountContent(root);
+  },30);
+}
+const sheet=()=>query('#page_pc_playlist');
+const centerHit=element=>{const r=element.getBoundingClientRect();return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);};
+const listVisible=()=>sheet() && getComputedStyle(sheet()).visibility==='visible';
+try {
+  document.body.classList.add('vinyl-mode');
+  query('.middle').__reactFiberTest={memoizedProps:{store:{getState:()=>snapshot,
+    subscribe:fn=>{listeners.add(fn);return ()=>listeners.delete(fn);},dispatch(){}}}};
+  const native=query('[data-testid="tid_playbar_playlist_btn"]');
+  native.onclick=nativeOpen;
+  Function('location','localStorage',source)({protocol:'orpheus:'},{getItem:()=>null,setItem(){}});
+  check(await until(()=>document.body.hasAttribute('data-hl-queue-frame')),'定制队列未装配');
+
+  // ============ 嵌入 ============
+  query('.hl-view-queue').click();
+  check(await until(()=>listVisible() && page.dataset.hlView==='queue'),'队列没有嵌入播放页');
+  check(centerHit(query('.hl-view-queue'))?.closest('.hl-view-queue'),'队列嵌入后右下视图键被侧栏外壳挡住');
+
+  // ============ 开始滑向评论区 ============
+  // 网易云一开始滑动就把场景标为评论区，滑动动画结束后歌曲页才不再占满窗口。队列要在滑动开始时就淡出。
+  setScene({wheeling:true});
+  check(root.getAttribute('data-hl-queue-held')==='scroll' && document.body.hasAttribute('data-hl-queue-frame'),'开始滑向评论区时队列没有立即淡出');
+  check(getComputedStyle(root).pointerEvents==='none','淡出期间队列仍拦截点击');
+  check(await until(()=>!listVisible()),'淡出后队列仍然可见');
+  setScene({wheeling:false});
+  check(await until(()=>listVisible() && !root.hasAttribute('data-hl-queue-held')),'滑回歌曲页后队列没有淡入');
+
+  // ============ 滚到评论区 ============
+  // 网易云的歌曲页下方接评论区。歌曲页不再占满窗口时，侧栏不能回落成整窗外壳拦截全部点击。
+  page.scrollTop=600;
+  check(await until(()=>!page.hasAttribute('data-hl-covered')),'滚动后歌曲页仍判为占满窗口');
+  check(await until(()=>root.getAttribute('data-hl-queue-held')==='scroll'),'滚到评论区后队列没有藏起');
+  const comment=query('#comment');
+  check(centerHit(comment)===comment,'滚到评论区后侧栏外壳拦截点击，界面卡死');
+  check(await until(()=>!listVisible()) && sheet() && closes===0,'滚到评论区时队列没有藏起，或被直接关闭');
+
+  // ============ 滚回歌曲页 ============
+  page.scrollTop=0;
+  check(await until(()=>document.body.hasAttribute('data-hl-queue-frame') && listVisible()),'滚回歌曲页后队列没有恢复');
+  check(!root.hasAttribute('data-hl-queue-held') && page.dataset.hlView==='queue' && closes===0,'滚回后队列状态不一致');
+
+  // ============ 收起播放页 ============
+  setPageState('closing');
+  check(!listVisible() && root.getAttribute('data-hl-queue-held')==='close','收起播放页时队列露出原生侧栏');
+  check(await until(()=>closes===1 && !sheet()),'收起播放页后队列仍留在首页');
+  check(!document.body.hasAttribute('data-hl-queue-frame') && !query('[data-hl-queue-held]'),'队列关闭后残留嵌入或藏起标记');
+  setPageState('closed');
+
+  // ============ 首页打开原生侧栏 ============
+  native.click();
+  check(await until(()=>sheet()),'首页原生侧栏未挂载');
+  await paint();
+  check(listVisible() && !document.body.hasAttribute('data-hl-queue-frame'),'首页的原生侧栏被藏起或被嵌入');
+  sheet().__reactFiberTest.memoizedProps.onCancel();
+  check(await until(()=>!sheet()),'首页原生侧栏未关闭');
+
+  // ============ 复用外壳 ============
+  // 网易云复用外壳时，上一次藏起的标记不能影响首页再开的侧栏。
+  reuse=true;
+  setPageState('opened');
+  page.scrollTop=0;
+  check(await until(()=>document.body.hasAttribute('data-hl-queue-frame')),'重开播放页后队列未装配');
+  query('.hl-view-queue').click();
+  check(await until(()=>listVisible() && page.dataset.hlView==='queue'),'重开播放页后队列没有嵌入');
+  setPageState('closing');
+  check(await until(()=>!sheet() && root.isConnected),'复用外壳时队列未关闭');
+  setPageState('closed');
+  native.click();
+  check(await until(()=>sheet()),'复用外壳时首页原生侧栏未挂载');
+  await paint();
+  check(listVisible() && !root.hasAttribute('data-hl-queue-held'),'复用外壳时首页的原生侧栏被藏起');
+  result.dataset.status='passed';
+  result.textContent='通过：评论区不卡死，滚回恢复队列，收起播放页时关闭队列，首页侧栏不受影响';
+} catch(error) {
+  result.dataset.status='failed';
+  result.textContent=error.message;
+}
+</script>
+</html>
