@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 发布包中由 attach-player 在页面源码里填入 render-symbols 生成的本机图标与窗口按钮数据 URL。测试直接传入。
- * [OUTPUT]: 导出 playbackStyle，生成播放页样式，覆盖原生进度条的绘制层。只定位包含队列内容的侧栏。队列规则只认 body[data-hl-queue-frame]，不依赖网易云延迟添加的 vinyl-mode。已标记的队列空壳整体隐藏，宿主背景模糊和阴影不露出。保留原生队列锚点的几何并移出定制布局的焦点顺序。缺少图集时保留原生图标，自定义键显示文字或符号。
+ * [OUTPUT]: 导出 playbackStyle，生成播放页样式，覆盖原生进度条的绘制层。只定位包含队列内容的侧栏。队列规则只认 body[data-hl-queue-frame]，不依赖网易云延迟添加的 vinyl-mode。外壳带 data-hl-queue-held 时整体藏起且不拦截点击，scroll 淡出，close 立即藏起。已标记的队列空壳整体隐藏，宿主背景模糊和阴影不露出。保留原生队列锚点的几何并移出定制布局的焦点顺序。缺少图集时保留原生图标，自定义键显示文字或符号。
  * [POS]: playback.mjs 写入视图状态。顶部标签、翻译键与视图键共用玻璃样式。歌词与队列共用一个滑动选中圆。纵向窗口为封面、标签和底部控件分别留出空间。顶部标签按 data-hl-near 显示。网易云的播放器模式键与 mini 键隐藏，macOS 全屏顶栏 .full-right 里的模式键同样隐藏。
  *        已挂载队列的外壳只在列表矩形内接收点击。左栏控件、标题栏和右下胶囊直接可用，点击列表外不关闭队列。
  *        macOS 窗口按钮按 prefers-color-scheme 选用浅色或深色系统图集，只有一份时两种外观共用。
@@ -8,12 +8,13 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 export function playbackStyle({ miniIcon, transport, speakers, windowButtonsLight, windowButtonsDark, iconsCss, radiusCss }, windows = false) {
-  // 队列规则只认 playback-queue.mjs 写入的 data-hl-queue-frame（定制布局已挂载且 pageState 为 opened）。
+  // 队列规则只认 playback-queue.mjs 写入的 data-hl-queue-frame（定制布局已挂载、pageState 为 opened、歌曲页占满窗口）。
+  // 不在选择器里另加条件。两处条件不一致时侧栏只套上一半样式，整窗外壳会拦截全部点击。
   // 网易云在播放页打开 1 秒后、指针离开顶栏 1 秒后才给 body 加 vinyl-mode，依赖它会让第一次队列露出原生白色侧栏。
   const queueScope = 'body[data-hl-queue-frame]';
   const focus = windows ? ':focus-within' : ':has(:focus-visible)';
   const queueHost = windows ? queueScope + ' .cmd-sidesheet[data-hl-win-queue]' :
-    queueScope + ':has([data-hl-player][data-hl-covered]) .cmd-sidesheet:has(#page_pc_playlist)';
+    queueScope + ' .cmd-sidesheet:has(#page_pc_playlist)';
   const queueSheet = queueScope + (windows ? ' [class*="SideSheetWrapper_"][data-hl-win-queue]' : ' [class*="SideSheetWrapper_"]:has(#page_pc_playlist)');
   const uiFont = windows ? 'var(--hl-ui-font, system-ui)' : 'system-ui';
   const slider='[class^="VinylPageContainer_"][data-hl-player] .slider-vinyl';
@@ -415,6 +416,13 @@ export function playbackStyle({ miniIcon, transport, speakers, windowButtonsLigh
     /* 网易云侧栏改放到右栏：透明底、淡入上移，遮罩不拦截点击。几何由 refreshViews 写入 body。
        队列内容挂载后才定位侧栏。队列打开期间的空壳整体隐藏：
        透明底仍会绘制宿主的 160px 背景模糊和阴影，约 100 毫秒的毛玻璃会从右侧滑入。 */
+    /* 已嵌入的队列不露出时不拦截点击，也不回落成网易云原样侧栏。滑向评论区时淡出，滚回淡入。
+       播放页收起时嵌入几何已撤，立即藏起。 */
+    ${queueHost} {transition:opacity .16s ease;}
+    .cmd-sidesheet[data-hl-queue-held] {opacity:0!important;visibility:hidden!important;transition:opacity .16s ease,visibility 0s .16s!important;}
+    .cmd-sidesheet[data-hl-queue-held="close"] {transition:none!important;}
+    .cmd-sidesheet[data-hl-queue-held],.cmd-sidesheet[data-hl-queue-held] * {pointer-events:none!important;}
+    @media(prefers-reduced-motion:reduce) {${queueHost},.cmd-sidesheet[data-hl-queue-held] {transition:none!important;}}
     ${queueScope} .cmd-sidesheet-right[data-hl-queue-shell] > .cmd-sidesheet-inner {
       visibility:hidden!important;}
     ${queueSheet} .cmd-sidesheet-mask {

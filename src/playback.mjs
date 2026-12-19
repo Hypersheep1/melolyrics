@@ -4,6 +4,7 @@
  *           窗口按钮对齐 macOS 位置并使用本机系统位图。右下翻译键读写网易云歌词翻译设置。视图键以 playback-queue.mjs 的请求状态为准，切换歌词、队列与居中封面。纯音乐、暂无歌词与只有署名时停用歌词键并居中封面，不改写歌词偏好。
  *           左栏平移由页面根节点的 --hl-shift 驱动。进度条跟随原生输入并向歌词提供平滑时钟。卸下时仅保留轨道外观。
  *           原版恢复宿主标签属性与队列按钮位移。顶部沿用网易云标签。网页绘制玻璃与选中条，系统菜单按请求返回。顶部标签在指针靠近时显示。
+ *           歌曲页场景（data-hl-scene）或是否占满窗口（data-hl-covered）变化时立即重算队列嵌入。
  *           定制播放页每次宿主闲置隐藏只请求恢复一次。同一 store 的订阅共用此上限。
  *           「更多」菜单提供歌词字号五档，写入 --hl-lyric-scale 与 hl-lyric-size，并派发 hl-lyric-font-change 通知歌词重排。
  * [POS]: page-source.mjs 装配进页面源码，attach-player 注入。再次接管时仅更新相同控件结构的样式。
@@ -109,7 +110,7 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
     slider.addEventListener('pointercancel',finishDrag);
     return {group,refresh};
   }
-  function followSongPage(layout,footer) {
+  function followSongPage(layout,footer,onCover) {
     const pane=layout.parentElement;
     const page=footer.closest(host.page);
     // 网易云的分页层高为一个视口。百分比必须按分页层的高度解释。
@@ -144,7 +145,9 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
     const visibility=new IntersectionObserver(([entry])=>{
       const shown=entry.intersectionRect.height;
       footer.toggleAttribute('data-hl-offstage',shown<1);
-      page.toggleAttribute('data-hl-covered',shown>0 && shown>=entry.boundingClientRect.height-.5);
+      const covered=shown>0 && shown>=entry.boundingClientRect.height-.5;
+      // 队列能否嵌入取决于歌曲页是否占满窗口。滚到评论区或收起时立即重算。
+      if(page.hasAttribute('data-hl-covered')!==covered) {page.toggleAttribute('data-hl-covered',covered);onCover();}
     },{root:page,threshold:[0,.001,.999,1]});
     visibility.observe(layout);
     return {pane,
@@ -375,7 +378,7 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
     const footer=middle.closest('.page-footer');
     if(state.footer!==footer || state.pageMotion?.pane!==layout.parentElement) {
       state.pageMotion?.dispose();
-      state.pageMotion=followSongPage(layout,footer);
+      state.pageMotion=followSongPage(layout,footer,()=>refreshViews(state));
     }
     if(state.footer!==footer || !state.railKeeper) {
       state.railKeeper?.dispose();
@@ -446,7 +449,7 @@ export function installPlayback(css, host = createHostAdapter(), createArtwork =
       if(scene?.pageState!==lastPageState) { lastPageState=scene?.pageState; if(state.views) refreshViews(state); }
       state.pageMotion?.refresh(scene);
       const view=scene?.classicModeTab==='comment' || scene?.wheeling ? 'comment' : 'song';
-      if(scene && page.dataset.hlScene!==view) page.dataset.hlScene=view;
+      if(scene && page.dataset.hlScene!==view) {page.dataset.hlScene=view;refreshViews(state);}
       state.railKeeper?.refresh();
       state.volume.refresh(playing.playingVolume);
       if(page.dataset.hlPlayer) state.artwork.updatePlayback(playing.playingState);
